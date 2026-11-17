@@ -61,6 +61,17 @@ def video_service(request: Request) -> VideoDiscoveryService:
     return request.app.state.video_discovery_service
 
 
+def video_error(exc: VideoDiscoveryError) -> JSONResponse:
+    status = {
+        "VIDEO_QUERY_INVALID": 422, "VIDEO_ID_INVALID": 422, "VIDEO_NOT_FOUND": 404,
+        "VIDEO_SEARCH_DISABLED": 503, "VIDEO_KEY_MISSING": 503, "VIDEO_KEY_INVALID": 503,
+        "VIDEO_TRANSPORT_ERROR": 504, "VIDEO_RESPONSE_INCOMPLETE": 502,
+    }.get(exc.code, 502)
+    return JSONResponse(status_code=status, headers={"Cache-Control": "no-store"}, content={
+        "error": {"code": exc.code, "message": str(exc), "outcome_unknown": exc.outcome_unknown},
+    })
+
+
 @router.post("/search", response_model=SearchResponse)
 async def search(body: SearchRequest, response: Response,
                  service: Annotated[VideoDiscoveryService, Depends(video_service)]):
@@ -68,14 +79,29 @@ async def search(body: SearchRequest, response: Response,
     try:
         return await run_in_threadpool(service.search, body.query)
     except VideoDiscoveryError as exc:
-        status = {
-            "VIDEO_QUERY_INVALID": 422,
-            "VIDEO_SEARCH_DISABLED": 503,
-            "VIDEO_KEY_MISSING": 503,
-            "VIDEO_KEY_INVALID": 503,
-            "VIDEO_TRANSPORT_ERROR": 504,
-            "VIDEO_RESPONSE_INCOMPLETE": 502,
-        }.get(exc.code, 502)
-        return JSONResponse(status_code=status, headers={"Cache-Control": "no-store"}, content={
-            "error": {"code": exc.code, "message": str(exc), "outcome_unknown": exc.outcome_unknown},
-        })
+        return video_error(exc)
+
+
+@router.get("/favorites", response_model=list[VideoResponse])
+async def favorites(response: Response, service: Annotated[VideoDiscoveryService, Depends(video_service)]):
+    response.headers["Cache-Control"] = "no-store"
+    return await run_in_threadpool(service.list_favorites)
+
+
+@router.put("/favorites/{video_id}", response_model=VideoResponse)
+async def favorite(video_id: str, response: Response,
+                   service: Annotated[VideoDiscoveryService, Depends(video_service)]):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await run_in_threadpool(service.favorite, video_id)
+    except VideoDiscoveryError as exc:
+        return video_error(exc)
+
+
+@router.delete("/favorites/{video_id}", status_code=204)
+async def remove_favorite(video_id: str, service: Annotated[VideoDiscoveryService, Depends(video_service)]):
+    try:
+        await run_in_threadpool(service.remove_favorite, video_id)
+    except VideoDiscoveryError as exc:
+        return video_error(exc)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})

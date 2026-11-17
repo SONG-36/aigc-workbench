@@ -1,12 +1,12 @@
 # TikTok 视频素材模块 V0.1 实施计划
 
-状态为 **M2 IMPLEMENTED / OFFLINE ENGINEERING VERIFIED**。M0、M1、M2 已完成对应工程范围，M3/M4 待实施。更新日期为 2026-11-17。M0 代码基线为 `4591ece713bf4e5085c98b7108dc740f47d03a92`，本轮起点为 `feat/video-discovery-v01` 的 `4b6932d7cc5494f5feb6b0c36569e91efc0a3d23`。
+状态为 **M3 IMPLEMENTED / OFFLINE ENGINEERING VERIFIED**。M0～M3 已完成对应工程范围，M4 待实施。更新日期为 2026-11-17。M0 代码基线为 `4591ece713bf4e5085c98b7108dc740f47d03a92`，M1/M2 起点为 `feat/video-discovery-v01` 的 `4b6932d7cc5494f5feb6b0c36569e91efc0a3d23`，本轮先合并归档 M1/M2 为 `cab9b348f91d3b562a9d5cc2aabe13b278be60ac`，再增量实现 M3。
 
 ## 1. 计划来源与当前能力
 
 用户已确认没有单独的视频模块 V0.1 开发计划。本稿以本次六项功能要求、现有 `I03_DELIVERY_PLAN.md` V0.1 的纵向切片交付原则，以及 [M0 工程审查](VIDEO_DISCOVERY_INTEGRATION_AUDIT.md) 为依据。工程总计划仍保留早期未实施状态，M0 基线已具备三种图片业务、FastAPI、SQLite V14 和 Pilot/Ubuntu 部署准备文件，M1 已将源码迁移上限升级至 V15。
 
-P01 已证明一次固定参数关键词请求能返回 19 条可解析视频元数据。P02 已证明 5 条详情抽样能与搜索结果对照。原链接播放和运营内容审核仍为 0/19 完成。M1 已实现视频 Provider、Service、Store、V15 迁移和独立凭证配置。M2 已接通搜索 HTTP API、独立页面和生产页面路由，收藏 HTTP/UI 与 Ubuntu 新版本运行留待后续阶段。
+P01 已证明一次固定参数关键词请求能返回 19 条可解析视频元数据。P02 已证明 5 条详情抽样能与搜索结果对照。原链接播放和运营内容审核仍为 0/19 完成。M1 已实现视频 Provider、Service、Store、V15 迁移和独立凭证配置。M2 已接通搜索 HTTP API、独立页面和生产页面路由，M3 已完成共享收藏 HTTP/UI、取消、隐藏与状态重读恢复。Ubuntu 新版本运行仍留待 M4。
 
 ## 2. V0.1 业务范围
 
@@ -38,7 +38,7 @@ P01 已证明一次固定参数关键词请求能返回 19 条可解析视频元
 
 - M2 已接入结果卡片、原视频外链与封面占位。封面从 TT-17 的 video.cover.url_list / origin_cover.url_list 选择 HTTPS 地址，仅随当次搜索响应返回。SQLite 继续保持 V15，收藏查询的 cover_url 为 null，封面有效期及真实 CDN 加载效果待后续验证。时长尚未接入。
 - M1 收藏列表按收藏时间倒序，同时间按 video_id 排序。搜索结果保持供应商顺序，重复 ID 保留首条有效记录，并返回跳过/重复计数。
-- 隐藏已收藏默认关闭为页面建议值。输入与筛选状态是否跨刷新保留，在 M2 明确。
+- M3 已按确认规则将隐藏已收藏默认设为关闭，开关仅过滤当前结果。收藏库视图使用 `?view=favorites`，刷新后恢复该视图及服务端收藏数据。搜索输入、结果与隐藏开关保留在当前页面内，刷新后回到初始值，搜索仍需显式提交。
 - 代理地区、供应商时间筛选语义及真实数据质量沿用 M0 的证据边界。真实付费验证的调用预算在对应任务中明确。
 
 ## 3. 最小工程方案
@@ -55,11 +55,11 @@ App 顶层导航 /video-discovery
       → 独立 video store → 现有 SQLite connection / 增量迁移
 ```
 
-M2 已实现上述搜索调用路径。`create_app(..., video_discovery_transport=...)` 在 lifespan 中组合 `app.state.video_discovery_service`，独立 router 通过线程池调用 search()。生产入口显式返回 `/video-discovery`。M3 再接入收藏 HTTP 操作。
+M2 已实现上述搜索调用路径。`create_app(..., video_discovery_transport=...)` 在 lifespan 中组合 `app.state.video_discovery_service`，独立 router 通过线程池调用 search()。生产入口显式返回 `/video-discovery`。M3 已接入收藏 HTTP 操作，三个收藏接口调用既有 Service/Store，前端以 GET 收藏集合统一两个视图。
 
 ### 3.2 建议接口契约
 
-POST 搜索接口已在 M2 实现，下列收藏接口仍为 M3 提案。
+POST 搜索接口已在 M2 实现，三个收藏接口已在 M3 实现。
 
 | 接口 | 输入与结果 | 外部调用 |
 |---|---|---|
@@ -68,7 +68,7 @@ POST 搜索接口已在 M2 实现，下列收藏接口仍为 M3 提案。
 | `PUT /api/video-discovery/favorites/{video_id}` | 从服务器已归一化保存的视频元数据建立收藏，返回当前收藏状态 | 0 |
 | `DELETE /api/video-discovery/favorites/{video_id}` | 移除收藏关系，成功可返回 204 | 0 |
 
-M3 将采用 PUT/DELETE 的幂等语义。未知 video_id 收藏返回明确拒绝，服务器以自己保存的元数据为来源。客户端只提交身份，减少第三方 URL 和统计字段被改写的入口。
+M3 采用 PUT/DELETE 的幂等语义。未知 video_id 收藏返回明确拒绝，服务器以自己保存的元数据为来源。客户端只提交身份，减少第三方 URL 和统计字段被改写的入口。
 
 供应商响应必须经过 HTTP 状态、JSON envelope、success 和结构校验。合法空列表展示空结果。错误结构返回可识别失败。单条缺失可选字段允许展示未知，缺少有效身份或原链接的记录跳过并计数，整个请求解析失败时保留原有页面内容与错误反馈。长 ID 保持字符串，计数 0 与 null 分开处理。
 
@@ -126,7 +126,7 @@ M2 已通过生产构建页面在 Edge 实际运行 UI → HTTP API → Service 
 
 ### M3 收藏闭环、标记与隐藏
 
-**交付目标**为六项首版功能闭环。
+**当前状态为已实现并完成离线工程与真实浏览器验证。** 具体证据见第 8 节 M3 记录。交付目标为六项首版功能闭环。
 
 1. 实现收藏列表、PUT 收藏和 DELETE 取消 API。
 2. 结果卡片和收藏列表共用服务端收藏身份，显示当前状态与操作反馈。
@@ -146,11 +146,11 @@ M2 已通过生产构建页面在 Edge 实际运行 UI → HTTP API → Service 
 4. 在正式发布准备中解决 Ubuntu 文件未跟踪与源提交身份问题，确认新包包含新增源码、配置模板和构建产物。
 5. 补齐 Compose 下新库初始化、私有文件挂载、停本应用备份、隔离恢复、代码更新和 schema 配套回滚说明。
 
-本轮授权范围为 M2 搜索 API、前端页面、必要迁移验证、测试与文档。M4 将现场部署作为后续独立执行事项，届时按实际部署授权执行镜像构建、初始化、启动及重启恢复验证。真实搜索/API 业务验收与离线工程结果分别记录。
+本轮授权范围为 M1/M2 本地归档与 M3 收藏闭环、测试和文档。M4 将现场部署作为后续独立执行事项，届时按实际部署授权执行镜像构建、初始化、启动及重启恢复验证。真实搜索/API 业务验收与离线工程结果分别记录。
 
 ## 5. 预计最小实施文件清单
 
-下表列出当前文件与后续接入文件。M1/M2 已新增 Provider、Service、Store、搜索 API、页面、API 客户端、样式及专项测试，收藏接口和交互留待 M3。
+下表列出当前文件与后续接入文件。M1/M2 已新增 Provider、Service、Store、搜索 API、页面、API 客户端、样式及专项测试，M3 已增加收藏接口、页面交互、服务端状态恢复与专项验证。
 
 ### 5.1 新增文件
 
@@ -213,7 +213,7 @@ M0 的 2026-11-17 现场快照确认目标为 `xliadmin@192.168.112.161`，Ubunt
 | 现有离线工程 | pytest、Vitest、tsc、PoC unittest | M0 已取得 470 passed / 1 xfailed、105 passed、typecheck 通过、18 tests OK |
 | 视频模块后端基础 | Provider/Store/Service、迁移、并发、凭证组合 | M1 已实现并完成离线验证 |
 | 视频搜索 API/UI | 页面调用、HTTP 错误映射、迟到响应和生产路由 | M2 已验证 |
-| 收藏 API/UI | 收藏、取消、隐藏与跨视图同步 | M3 待实施 |
+| 收藏 API/UI | 收藏、取消、隐藏、跨视图同步及结果未知恢复 | M3 已验证 |
 | 实际产品路径 | 浏览器六项功能、刷新与服务重启、窄屏 | M2～M4 待验证 |
 | 数据恢复 | 含新收藏的完整备份与隔离恢复 | M4 待验证 |
 | Ubuntu 运行 | 新 release/镜像/初始化/启动/容器内连通性 | 现场基础条件已核查，应用运行待验证 |
@@ -261,7 +261,7 @@ M1 修改位置如下。
 
 临时日志目录为 `/var/folders/_x/33vhm5cj6nd59yc4fd45qvbm0000gn/T/video-discovery-m1-55lb5gwi`，最终记录包括 final-focused.log、final-backend.log 和 integrity-check.json。主要测试范围包括 19 行真实样本、精确 ID、零值/缺失/异常字段、HTTP/JSON/传输错误、单页请求、共享收藏幂等/并发/重启、元数据更新与迟到写入、事务回滚、三种旧图片 Task/Asset/Slot/Listing 保存和迁移回滚、搜索关闭/缺 Key 及 AI 禁用组合。
 
-M1 交付时服务尚无 HTTP 路由。M2 已复用此 app.state 服务接通搜索，具体证据见后续 M2 记录，收藏 HTTP/UI 仍按 M3 执行。
+M1 交付时服务尚无 HTTP 路由。M2 已复用此 app.state 服务接通搜索，具体证据见后续 M2 记录，收藏 HTTP/UI 后续已按 M3 完成。
 
 本轮执行起点为 `feat/video-discovery-v01` / `4b6932d...`，未配置 upstream。远端同名分支查询无结果。原有未跟踪 `.obsidian/`、`1/`、`deploy/ubuntu/`、`logo.jpg` 保留。审查期间 `.obsidian/workspace.json` 的内容哈希变化，来源尚未核实，工具写入范围未包含该文件。源码提交、index 和远端均未修改。
 
@@ -285,7 +285,7 @@ M1 结束时改动未暂存、未提交。M2 开始时实际复核仍为相同�
 - `POST /api/video-discovery/search` 只接受 query，去除两端空白后限制 1～200 字符，拒绝额外参数。响应按显式 Pydantic 字段白名单序列化，Cache-Control 为 no-store。
 - 输入错误为 422，搜索关闭或凭证缺失/无效为 503，上游 HTTP/协议/截断错误为 502，传输错误为 504，响应错误 envelope 保留 code、message、outcome_unknown。供应商正文和 Key 不返回前端。
 - ID 保持字符串。可空计数保留 0/null，超过 JavaScript 安全整数上限的计数序列化为十进制字符串，前端用 BigInt 格式化。发布时间与采集时间按 Asia/Shanghai 展示。
-- `/video-discovery` 有独立导航、关键词、显式提交、加载、结果、空/错反馈、原链接和可选封面。保留 is_favorited 的“已进入团队参考库”标记，收藏写操作与隐藏开关尚待 M3。
+- `/video-discovery` 有独立导航、关键词、显式提交、加载、结果、空/错反馈、原链接和可选封面。保留 is_favorited 的“已进入团队参考库”标记，M2 交付时收藏写操作与隐藏开关尚未接入，后续由 M3 完成。
 - 搜索提交期间通过同步 ref 阻止连续点击，按钮/输入锁定。StrictMode 页面挂载不搜索，卸载时 abort 并清除活动请求身份，迟到响应无法覆盖新页面状态。旧成功结果在下一次失败时保留其原关键词标题。
 - 封面为搜索响应字段，从实际 TT-17 嵌套结构解析，按 URL 变化重建图片状态，onError 显示“暂无封面”。历史原始数据离线读取验证 19/19 条有可解析封面 URL，未将签名媒体地址写入 fixture 或数据库。
 
@@ -327,6 +327,71 @@ M1 结束时改动未暂存、未提交。M2 开始时实际复核仍为相同�
 
 **边界与进展**方面，M1 的 22 个文件在本轮开始时尚未提交，HEAD 仍为 `4b6932d...`，分支 `feat/video-discovery-v01` 无 upstream，远端无同名分支。M2 在既有工作区增加上述代码，旧业务逻辑、实际开发库和原有 Ubuntu 文件不在本轮写入范围。结束核对确认真实开发库内容哈希与本轮初始值一致，schema 仍为 V10。M2 相对本轮起点有 8 个既有文件的定向增量修改和 7 个新增文件，所有基线文件仍存在。另观察到原有 `.obsidian/workspace.json` 哈希变化，来源尚未核实，该文件不在工具写入范围。
 
-下一阶段为 M3 收藏 HTTP/UI、取消、隐藏与跨视图状态同步。真实供应商认证、真实 CDN 封面成功加载、视频播放与运营内容验收仍待后续任务。M4 继续负责完整视频收藏备份恢复与 Ubuntu 新版本交付准备。
+M2 结束时下一阶段为 M3，后续已完成收藏 HTTP/UI、取消、隐藏与跨视图状态同步。真实供应商认证、真实 CDN 封面成功加载、视频播放与运营内容验收仍待后续任务。M4 继续负责完整视频收藏备份恢复与 Ubuntu 新版本交付准备。
 
-本地提交建议分两步审阅。M1 建议使用既有 message `feat(video): add M1 TT-17 provider and shared favorites storage`，M2 建议使用 `feat(video): add keyword search API and discovery page`。当前 M1/M2 在 app.py、三个视频模块和计划中存在叠加改动，可用交互式暂存拆分，或确认合并为一个本地提交，建议 message 为 `feat(video): add shared video discovery backend and search UI`。原有无关未跟踪文件排除在本次提交范围之外，本轮尚未暂存或提交，也未 Push。
+本地提交建议分两步审阅。M1 建议使用既有 message `feat(video): add M1 TT-17 provider and shared favorites storage`，M2 建议使用 `feat(video): add keyword search API and discovery page`。当前 M1/M2 在 app.py、三个视频模块和计划中存在叠加改动，可用交互式暂存拆分，或确认合并为一个本地提交，建议 message 为 `feat(video): add shared video discovery backend and search UI`。原有无关未跟踪文件排除在本次提交范围之外，M2 结束时尚未暂存或提交。本轮前置检查后已完成 M1/M2 本地合并提交，未 Push。
+
+
+### M3 — 2026-11-17
+
+**前置归档**已完成。检查分支 `feat/video-discovery-v01`、M1/M2 源码、既有测试日志和 M2 内容哈希后，只暂存 32 个已验收相关文件。暂存清单、diff --cached --check、实际进程 Key 值扫描、疑似硬编码 Key 扫描以及历史 fixture 字段白名单检查均通过，提交中没有 env 私有文件、原始响应、runtime 或无关未跟踪目录。M0 文档已在父提交中。M1/M2 合并提交为 `cab9b348f91d3b562a9d5cc2aabe13b278be60ac`，message 为 `feat(video): add shared video discovery backend and search UI`，共 32 files、2112 insertions、65 deletions。提交后暂存区清空。
+
+**业务目的与实际能力**为公司内部共享视频参考库闭环。页面提供“发现视频 / 收藏库”，搜索卡片可以收藏/取消并显示已收藏标记，收藏库按 saved_at 倒序显示并能打开原链接。隐藏已收藏默认关闭，只过滤当前搜索结果，收藏成功后可即时隐藏，取消后恢复。收藏表示进入团队参考库，所有操作复用 V15 中的 video_id 身份。
+
+**输入输出与状态恢复**如下。
+
+- `GET /api/video-discovery/favorites` 返回 `VideoResponse[]`，含当前元数据、is_favorited、saved_at，按收藏时间倒序。列表为空和读取失败分别反馈。
+- `PUT /api/video-discovery/favorites/{video_id}` 返回当前已收藏记录，重复调用保留首次 saved_at。未知视频为 404，无效 ID 为 422。
+- `DELETE /api/video-discovery/favorites/{video_id}` 成功返回 204，重复取消保持未收藏。三个接口都设置 no-store，并经过现有 Host/Origin/网络边界。
+- 收藏读取与写入可在搜索关闭、缺少供应商 Key 时执行，整个收藏路径外部请求数为 0。Service、Store 和 schema 均复用 M1 实现，M3 未修改 V15 表或图片业务模型。
+- 页面挂载、视图切换和每次写入后读取 GET 收藏集合，搜索完成后也重读，显示标记与过滤使用该集合。写入期间同步 ref 防重入并锁定收藏按钮，搜索和收藏可并发。
+- 写入失败、响应无法解析或连接中断，均发起一次状态重读并显示错误反馈。若重读也失败，继续显示未确认状态并禁用写入，只提供显式重试读取。读取请求使用 AbortController 与活动身份，旧响应无法覆盖新集合。没有乐观成功或自动重发 PUT/DELETE。
+- 刷新、重新打开收藏视图及真实进程重启后，从 SQLite 恢复记录与 saved_at。跨关键词同一 video_id 共享一条收藏关系。GET 收藏封面可为空，页面使用占位图。
+
+**代码位置**如下。
+
+| 文件 | M3 变更 |
+|---|---|
+| `backend/src/aigc_workbench/video_discovery_api.py` | GET/PUT/DELETE 收藏接口及视频错误映射复用 |
+| `frontend/src/api/videoDiscovery.ts` | 收藏客户端、saved_at 字段及统一视频响应校验 |
+| `frontend/src/hooks/useVideoFavorites.ts` | 新增专用收藏读写状态、重读恢复与迟到请求保护 |
+| `frontend/src/pages/VideoDiscovery.tsx` | 两个视图、收藏按钮、收藏时间、标记与隐藏过滤 |
+| `frontend/src/styles/video-discovery.css` | 视图导航、复选框和卡片操作布局 |
+| `backend/tests/test_video_discovery_api.py` | 6 项新增 HTTP/持久/并发/异常用例 |
+| `frontend/src/test/videoFavorites.test.tsx` | 9 项新增同步、恢复和竞争用例 |
+| `frontend/src/test/videoDiscovery.test.tsx` | 适配当前收藏读取与 saved_at 契约，保留原搜索测试 |
+| `backend/tests/run_video_discovery_test_server.py` | TEST_ONLY 进程重启与一次性写入前/后故障注入 |
+| 本计划 | 产品实现状态、归档记录、测试与浏览器证据 |
+
+**测试证据**如下。
+
+| 检查 | 真实结果 |
+|---|---|
+| 后端视频定向 | 89 passed，1.52s |
+| 前端视频定向 | 21 passed，1.53s |
+| 完整后端回归 | 559 passed、1 xfailed，42.49s，退出 0 |
+| 完整前端回归 | 17 files / 126 passed，6.38s，退出 0 |
+| TypeScript 与生产构建 | npm run build 包含 tsc --noEmit，通过，产物输出到仓库外 |
+| 新增测试数量 | 后端 6 项，前端 9 项，共 15 项 |
+
+后端使用隔离 `--basetemp`、`PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src`、`-p no:cacheprovider -ra`，前端使用 `--cache=false --configLoader runner` 和仓库外 fsModuleCachePath。沿用 M2 的真实历史字段 fixture 与测试网络拦截，构建移除 VITE_* 和真实供应商 Key 环境变量。首次类型检查发现旧测试 helper 的 Mock 类型包含构造器分支，改为明确的可调用签名后构建通过。
+
+自动化覆盖收藏列表排序、精确 ID 唯一性、重复 PUT/DELETE、首次收藏时间、六线程并发、服务重启、跨关键词、慢搜索期间的收藏/取消、写入后响应失败的重读。前端覆盖隐藏过滤、两个视图同步、刷新视图恢复、重复点击、已提交响应丢失、写入未成功、重读失败锁定、旧 GET 迟到及旧搜索响应与新收藏竞争。原有 Quick-A strict xfail 仍为 `test_02_strict_no_sibling_requirement_metadata_read`，本轮无新增失败。
+
+**真实浏览器操作**使用 Edge、生产构建、127.0.0.1:8058、仓库外新 TEST_ONLY runtime 和历史 Transport。
+
+1. 手工搜索 foam cannon 获得 19 条，隐藏开关默认为关闭。对首条连续双击只有一次 PUT，收藏库计数变为 1，首次收藏时间可见。
+2. 再收藏第二条，隐藏后显示 17/19。切换收藏库按第二条、第一条的收藏时间倒序显示，原视频链接实际新开相同 TikTok URL。
+3. 在收藏库取消首条，回到发现视图后，在仍开启隐藏时显示 18/19，首条重新可见。关闭隐藏恢复 19/19，provider trace 没有因过滤或收藏操作增加请求。
+4. 搜索 car detailing 再次命中同一 ID，第二条仍已收藏，其 saved_at 保持不变。重新收藏首条后，刷新收藏视图恢复两条记录。
+5. 停止第一个进程，使用 `--resume` 启动新进程。刷新仍恢复两条，重启前后的 video_id/saved_at 逐项一致，GET 恢复没有发起 TT-17。
+6. 第二个 TEST_ONLY 进程设置 `--fail-next-write after`，收藏第三条时先落库再返回 503。页面显示明确错误并自动 GET，收藏库计数变为 3，标记反映实际已落库状态。随后正常取消该条，恢复为 2。
+7. 手工触发 slow 搜索并同时收藏第三条，收藏时间 `2026-11-17T07:15:25.351802+00:00` 早于搜索完成观测时间 `2026-11-17T07:15:27.263590+00:00`，迟到搜索返回后标记仍正确。取消该条收束后，原两条身份和时间仍与重启前一致。
+
+浏览器共 4 次显式历史搜索，顺序为 foam cannon、car detailing、foam cannon、slow，真实付费 TT-17 为 0。第一进程 PUT 为 3 次，重启后 PUT 为 2 次，其中仅故障注入一次为 503，其余为 200。DELETE 共 3 次，均为 204。浏览器截图、AX、HTTP 日志和数据库对照支持上述范围，视频内容播放及业务素材价值仍待运营判断。
+
+证据目录为 `/var/folders/_x/33vhm5cj6nd59yc4fd45qvbm0000gn/T/video-discovery-m3-1s5sx803`，包含 m1-m2-commit-files.json、backend-focused.log、frontend-focused.log、backend-full.log、frontend-full.log、build.log、browser-server-1.log、browser-server-2.log、before-restart.json、browser-concurrency.json、browser-verification.json 和 integrity-check.json。本地验收进程完成后已停止，数据和证据保留在该目录。
+
+**未完成事项与 Git**方面，M4 的完整视频收藏备份恢复、Ubuntu 新版本交付、真实供应商认证、真实 CDN 成功加载及运营视频质量验收仍待后续任务。本轮没有操作 Ubuntu 或执行真实付费 API。M3 完成后保留为未暂存、未提交的增量修改，HEAD 为本轮已授权的 M1/M2 合并提交 cab9b34，分支无 upstream，未 Push。原有 `.obsidian/`、`1/`、`deploy/ubuntu/`、`logo.jpg` 保留，终态核对确认真实开发库内容哈希与本轮开始时一致，schema 仍为 V10。原有 `.obsidian/workspace.json` 哈希在审查期间变化，来源尚未核实，该文件不在工具写入范围，已原样保留。
+
+建议 M3 本地 commit message 为 `feat(video): complete shared favorites workflow`，范围限定上述 10 个 M3 文件。M1/M2 已完成归档，无需重复暂存。

@@ -12,7 +12,7 @@ const video: DiscoveryVideo = {
   video_id: '7708541981353348383', video_url: 'https://www.tiktok.com/@mariaswash/video/7708541981353348383',
   author_id: '7551941259188651039', author_handle: 'mariaswash', published_at_utc: '2026-11-16T00:30:00+00:00',
   play_count: 1612, like_count: 83, comment_count: 16, observed_at: '2026-11-17T08:00:00.000000+00:00',
-  title: null, cover_url: null, is_favorited: false,
+  title: null, cover_url: null, is_favorited: false, saved_at: null,
 }
 
 function result(query = 'foam cannon', items: DiscoveryVideo[] = [video]): VideoSearchResult {
@@ -21,6 +21,11 @@ function result(query = 'foam cannon', items: DiscoveryVideo[] = [video]): Video
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+function stubFetch(wire: (path: string, options?: RequestInit) => Promise<Response>, favorites: DiscoveryVideo[] = []) {
+  vi.stubGlobal('fetch', (path: string, options?: RequestInit) => path === '/api/video-discovery/favorites'
+    ? Promise.resolve(json(favorites)) : wire(path, options))
 }
 
 function mount() {
@@ -36,7 +41,7 @@ async function submit(query = 'foam cannon') {
 
 it('waits for an explicit search under StrictMode and renders historical fields and a clickable original link', async () => {
   const wire = vi.fn().mockResolvedValue(json(result()))
-  vi.stubGlobal('fetch', wire)
+  stubFetch(wire)
   mount()
   expect(wire).not.toHaveBeenCalled()
   expect(screen.getByRole('link', { name: '视频素材' })).toHaveAttribute('aria-current', 'page')
@@ -55,13 +60,13 @@ it('waits for an explicit search under StrictMode and renders historical fields 
   expect(wire).toHaveBeenCalledTimes(1)
   expect(wire.mock.calls[0][0]).toBe('/api/video-discovery/search')
   expect(JSON.parse(wire.mock.calls[0][1].body)).toEqual({ query: 'foam cannon' })
-  expect(screen.queryByRole('button', { name: /收藏/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: `收藏视频 ${video.video_id}` })).toBeInTheDocument()
 })
 
 it('blocks whitespace input and duplicate clicks while pending, with visible loading feedback', async () => {
   let finish!: (value: Response) => void
   const wire = vi.fn(() => new Promise<Response>(resolve => { finish = resolve }))
-  vi.stubGlobal('fetch', wire)
+  stubFetch(wire)
   mount()
   const input = screen.getByLabelText('搜索关键词')
   fireEvent.change(input, { target: { value: '  ' } })
@@ -80,7 +85,7 @@ it('blocks whitespace input and duplicate clicks while pending, with visible loa
 })
 
 it('shows empty results after a successful empty response', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(result('foam cannon', []))))
+  stubFetch(vi.fn().mockResolvedValue(json(result('foam cannon', []))))
   mount()
   await submit()
   expect(await screen.findByText('未找到视频')).toBeInTheDocument()
@@ -89,7 +94,7 @@ it('shows empty results after a successful empty response', async () => {
 
 it('shows provider failure without automatic retry and retains the submitted keyword', async () => {
   const wire = vi.fn().mockResolvedValue(json({ error: { code: 'VIDEO_PROVIDER_HTTP_ERROR', message: '视频供应商返回 HTTP 429。' } }, 502))
-  vi.stubGlobal('fetch', wire)
+  stubFetch(wire)
   mount()
   await submit()
   expect(await screen.findByRole('alert')).toHaveTextContent('视频供应商返回 HTTP 429。')
@@ -99,10 +104,11 @@ it('shows provider failure without automatic retry and retains the submitted key
 })
 
 it('shows zero and unknown fields distinctly, preserves the shared-library marker, and formats large counters exactly', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(result('foam cannon', [{
-    ...video, author_id: null, author_handle: null, published_at_utc: null,
-    play_count: 0, like_count: '9223372036854775807', comment_count: null, is_favorited: true,
-  }]))))
+  const saved = { ...video, saved_at: video.observed_at, is_favorited: true }
+  stubFetch(vi.fn().mockResolvedValue(json(result('foam cannon', [{
+    ...saved, author_id: null, author_handle: null, published_at_utc: null,
+    play_count: 0, like_count: '9223372036854775807', comment_count: null,
+  }]))), [saved])
   mount()
   await submit()
   expect(await screen.findByText('作者未知')).toBeInTheDocument()
@@ -113,7 +119,7 @@ it('shows zero and unknown fields distinctly, preserves the shared-library marke
 })
 
 it('renders an available cover and falls back after an image loading failure', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(result('foam cannon', [{ ...video, cover_url: 'https://example.invalid/cover.jpg' }]))))
+  stubFetch(vi.fn().mockResolvedValue(json(result('foam cannon', [{ ...video, cover_url: 'https://example.invalid/cover.jpg' }]))))
   mount()
   await submit()
   const cover = await screen.findByRole('img', { name: '视频封面' })
@@ -130,7 +136,7 @@ it('ignores a late response after leaving and reopening the page, even when tran
     .mockImplementationOnce(() => Promise.resolve(json([])))
     .mockImplementationOnce(() => Promise.resolve(json([])))
     .mockImplementationOnce(() => new Promise<Response>(resolve => { second = resolve }))
-  vi.stubGlobal('fetch', wire)
+  stubFetch(wire)
   mount()
   const user = await submit()
   const firstSignal = wire.mock.calls[0][1].signal as AbortSignal
@@ -151,13 +157,13 @@ it.each([
   { ...video, play_count: -1 },
   { ...video, observed_at: 'invalid time' },
 ])('rejects malformed video fields before displaying links', async item => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(result('foam cannon', [item as DiscoveryVideo]))))
+  stubFetch(vi.fn().mockResolvedValue(json(result('foam cannon', [item as DiscoveryVideo]))))
   await expect(searchVideos('foam cannon', new AbortController().signal)).rejects.toThrow('视频字段无效')
 })
 
 it('keeps prior results labeled when the next search fails', async () => {
   const wire = vi.fn().mockResolvedValueOnce(json(result())).mockRejectedValueOnce(new Error('network failed'))
-  vi.stubGlobal('fetch', wire)
+  stubFetch(wire)
   mount()
   const user = await submit()
   await screen.findByRole('article')

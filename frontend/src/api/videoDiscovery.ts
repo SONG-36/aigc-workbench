@@ -13,6 +13,7 @@ export interface DiscoveryVideo {
   comment_count: VideoCounter
   observed_at: string
   is_favorited: boolean
+  saved_at: string | null
   cover_url: string | null
   title: string | null
 }
@@ -54,25 +55,31 @@ function safeUrl(value: unknown, videoId?: string): value is string {
   } catch { return false }
 }
 
-function decodeResult(value: unknown): VideoSearchResult {
-  if (!record(value) || typeof value.query !== 'string' || value.region !== 'US' || value.date_posted !== 'this-week'
-    || !timestamp(value.observed_at) || !Number.isSafeInteger(value.skipped_count) || (value.skipped_count as number) < 0
-    || !Number.isSafeInteger(value.duplicate_count) || (value.duplicate_count as number) < 0 || !Array.isArray(value.items)) {
-    throw new Error('服务器返回的视频搜索格式无效。')
-  }
+function decodeVideos(value: unknown): DiscoveryVideo[] {
+  if (!Array.isArray(value)) throw new Error('服务器返回的视频列表格式无效。')
   const identities = new Set<string>()
-  for (const item of value.items) {
+  for (const item of value) {
     if (!record(item) || typeof item.video_id !== 'string' || !/^[0-9]{1,64}$/.test(item.video_id)
       || identities.has(item.video_id) || !safeUrl(item.video_url, item.video_id)
       || !nullableText(item.author_id) || !nullableText(item.author_handle) || !nullableText(item.title)
       || !(item.published_at_utc === null || timestamp(item.published_at_utc)) || !timestamp(item.observed_at)
       || !counter(item.play_count) || !counter(item.like_count) || !counter(item.comment_count)
-      || typeof item.is_favorited !== 'boolean' || !(item.cover_url === null || safeUrl(item.cover_url))) {
+      || typeof item.is_favorited !== 'boolean' || !(item.cover_url === null || safeUrl(item.cover_url))
+      || !(item.saved_at === null || timestamp(item.saved_at)) || item.is_favorited !== (item.saved_at !== null)) {
       throw new Error('服务器返回的视频字段无效，未展示该批结果。')
     }
     identities.add(item.video_id)
   }
-  return value as unknown as VideoSearchResult
+  return value as DiscoveryVideo[]
+}
+
+function decodeResult(value: unknown): VideoSearchResult {
+  if (!record(value) || typeof value.query !== 'string' || value.region !== 'US' || value.date_posted !== 'this-week'
+    || !timestamp(value.observed_at) || !Number.isSafeInteger(value.skipped_count) || (value.skipped_count as number) < 0
+    || !Number.isSafeInteger(value.duplicate_count) || (value.duplicate_count as number) < 0) {
+    throw new Error('服务器返回的视频搜索格式无效。')
+  }
+  return { ...value, items: decodeVideos(value.items) } as VideoSearchResult
 }
 
 export async function searchVideos(query: string, signal: AbortSignal): Promise<VideoSearchResult> {
@@ -91,4 +98,19 @@ export async function searchVideos(query: string, signal: AbortSignal): Promise<
   const result = decodeResult(value)
   if (result.query !== query.trim()) throw new Error('服务器返回的关键词与本次搜索不一致。')
   return result
+}
+
+export async function listVideoFavorites(signal: AbortSignal): Promise<DiscoveryVideo[]> {
+  const items = decodeVideos(await request('/video-discovery/favorites', { signal }))
+  if (items.some(item => !item.is_favorited)) throw new Error('服务器返回的收藏状态无效。')
+  return items
+}
+
+export async function addVideoFavorite(videoId: string, signal: AbortSignal): Promise<void> {
+  const [saved] = decodeVideos([await request(`/video-discovery/favorites/${encodeURIComponent(videoId)}`, { method: 'PUT', signal })])
+  if (saved.video_id !== videoId || !saved.is_favorited) throw new Error('服务器未确认本次收藏，请核对状态。')
+}
+
+export async function removeVideoFavorite(videoId: string, signal: AbortSignal): Promise<void> {
+  await request(`/video-discovery/favorites/${encodeURIComponent(videoId)}`, { method: 'DELETE', signal })
 }

@@ -1,11 +1,13 @@
 """M2 HTTP, production routing and isolated historical-schema integration."""
 
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sqlite3
+from threading import Event
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -173,3 +175,101 @@ def test_v10_to_v15_isolated_chain_preserves_old_image_task_and_rolls_back(tmp_p
         assert task["slots"][0]["id"] == slot_id and task["slots"][0]["requirements"] == "original requirements"
         assert task["slots"][0]["version"] == 0
         assert client.get(task["assets"][0]["url"]).content == png
+
+
+def test_shared_favorite_http_identity_order_idempotence_and_cancel(http, monkeypatch):
+    client, wire, _ = http
+    assert client.get("/api/video-discovery/favorites").json() == [] and not wire.calls
+    items = client.post("/api/video-discovery/search", json={"query": "foam cannon"}).json()["items"]
+    identity = items[0]["video_id"]
+    path = "/api/video-discovery/favorites/" + identity
+    first = client.put(path)
+    assert first.status_code == 200 and first.json()["is_favorited"]
+    assert first.headers["cache-control"] == "no-store"
+    assert client.put(path).json() == first.json()
+    cross = client.post("/api/video-discovery/search", json={"query": "different keyword"}).json()["items"][0]
+    assert cross["is_favorited"] and cross["saved_at"] == first.json()["saved_at"]
+    second = client.put("/api/video-discovery/favorites/" + items[1]["video_id"]).json()
+    collection = client.get("/api/video-discovery/favorites").json()
+    assert [item["video_id"] for item in collection] == [second["video_id"], identity]
+    assert len(collection) == 2 and TEST_KEY not in json.dumps(collection)
+    monkeypatch.delenv("SCRAPECREATORS_API_KEY")
+    service = client.app.state.video_discovery_service
+    service.settings = replace(service.settings, enable_video_search=False)
+    assert len(client.get("/api/video-discovery/favorites").json()) == 2
+    assert client.put(path).json()["saved_at"] == first.json()["saved_at"]
+    assert client.delete(path).status_code == client.delete(path).status_code == 204
+    assert [item["video_id"] for item in client.get("/api/video-discovery/favorites").json()] == [second["video_id"]]
+    assert client.put("/api/video-discovery/favorites/999999").status_code == 404
+    for method in [client.put, client.delete]:
+        assert method("/api/video-discovery/favorites/invalid").status_code == 422
+    assert len(wire.calls) == 2
+
+
+def test_concurrent_http_favorites_do_not_duplicate_or_change_saved_time(http):
+    client, wire, settings = http
+    identity = client.post("/api/video-discovery/search", json={"query": "foam cannon"}).json()["items"][0]["video_id"]
+    path = "/api/video-discovery/favorites/" + identity
+    with ThreadPoolExecutor(6) as pool:
+        responses = list(pool.map(lambda _: client.put(path), range(6)))
+    assert all(response.status_code == 200 for response in responses)
+    assert len({response.json()["saved_at"] for response in responses}) == 1
+    with sqlite3.connect(settings.database_path) as db:
+        assert db.execute("SELECT count(*) FROM video_discovery_favorites").fetchone()[0] == 1
+    with ThreadPoolExecutor(6) as pool:
+        assert all(response.status_code == 204 for response in pool.map(lambda _: client.delete(path), range(6)))
+    assert client.get("/api/video-discovery/favorites").json() == [] and len(wire.calls) == 1
+
+
+@pytest.mark.parametrize("saved", [True, False])
+def test_search_and_favorite_writes_share_current_identity_without_holding_network_transaction(http, monkeypatch, saved):
+    client, wire, _ = http
+    identity = client.post("/api/video-discovery/search", json={"query": "foam cannon"}).json()["items"][0]["video_id"]
+    path = "/api/video-discovery/favorites/" + identity
+    if not saved:
+        assert client.put(path).status_code == 200
+    started, release = Event(), Event()
+    def slow_get(url, **kwargs):
+        started.set()
+        assert release.wait(5)
+        return 200, wire.body
+    monkeypatch.setattr(wire, "get", slow_get)
+    with ThreadPoolExecutor(1) as pool:
+        search = pool.submit(client.post, "/api/video-discovery/search", json={"query": "other keyword"})
+        try:
+            assert started.wait(5)
+            response = client.put(path) if saved else client.delete(path)
+            assert response.status_code == (200 if saved else 204)
+        finally:
+            release.set()
+        result = search.result(timeout=5)
+    assert result.status_code == 200 and result.json()["items"][0]["is_favorited"] is saved
+    assert len(client.get("/api/video-discovery/favorites").json()) == int(saved)
+
+
+def test_favorites_survive_application_restart_without_search_key(tmp_path, monkeypatch):
+    settings = Settings(tmp_path / "persisted", enable_video_search=True)
+    wire = HistoricalTransport()
+    monkeypatch.setenv("SCRAPECREATORS_API_KEY", TEST_KEY)
+    with TestClient(create_app(settings, video_discovery_transport=wire), base_url="http://localhost") as client:
+        identity = client.post("/api/video-discovery/search", json={"query": "foam cannon"}).json()["items"][0]["video_id"]
+        saved = client.put("/api/video-discovery/favorites/" + identity).json()
+    monkeypatch.delenv("SCRAPECREATORS_API_KEY")
+    with TestClient(create_app(replace(settings, enable_video_search=False), video_discovery_transport=wire), base_url="http://localhost") as client:
+        assert client.get("/api/video-discovery/favorites").json() == [saved]
+    assert len(wire.calls) == 1
+
+
+def test_response_failure_after_committed_write_can_be_reconciled_by_get(http, monkeypatch):
+    from aigc_workbench.application import StorageUnavailable
+    client, _, _ = http
+    identity = client.post("/api/video-discovery/search", json={"query": "foam cannon"}).json()["items"][0]["video_id"]
+    service = client.app.state.video_discovery_service
+    original = service.favorite
+    def committed_then_failed(video_id):
+        original(video_id)
+        raise StorageUnavailable("TEST_ONLY response failure")
+    monkeypatch.setattr(service, "favorite", committed_then_failed)
+    response = client.put("/api/video-discovery/favorites/" + identity)
+    assert response.status_code == 503
+    assert client.get("/api/video-discovery/favorites").json()[0]["video_id"] == identity
