@@ -83,6 +83,17 @@ def test_bad_region_never_calls_provider(http, region):
     assert wire.calls == []
 
 
+@pytest.mark.parametrize('suffix', ['?x-signature=PRIVATE_SIGNATURE&x-expires=1795000000', '?refresh_token=PRIVATE_SIGNATURE', '#PRIVATE_SIGNATURE'])
+def test_signed_covers_also_remain_private_and_use_placeholder(http, suffix):
+    client, wire, _ = http
+    payload=json.loads(wire.body)
+    payload['search_item_list'][0]['aweme_info']['video']={'cover':{'url_list':['https://p16.tiktokcdn.com/cover.jpg'+suffix]}}
+    wire.body=json.dumps(payload).encode()
+    response=client.post('/api/video-discovery/search',json={'query':'foam cannon','region':'JP'})
+    assert response.status_code==200 and response.json()['items'][0]['cover_url'] is None
+    assert 'PRIVATE_SIGNATURE' not in response.text
+
+
 def test_actual_historical_permissions_never_enable_media():
     rows = json.loads((FIXTURES / 'tt17_p01_permissions.sanitized.json').read_text())
     assert len(rows) == 19

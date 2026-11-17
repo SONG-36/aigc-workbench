@@ -545,7 +545,7 @@ M4 要求的 Mac mini 实际部署与真实业务闭环已完成。Ubuntu Docker
 - 下载：搜索和收藏卡片均有“下载 MP4”，POST `/api/video-discovery/videos/{video_id}/download`；只使用服务器已保存的来源，不接收 URL。明确允许下载且 prevent_download=false 才可用；未知许可、私有/付费/预览/DRM 不下载。历史 P01 19 条和 P02 5 条均 allow_download=false，媒体地址的存在不能代替许可。
 - 来源控制：HTTPS/精确 CDN 域后缀白名单，所有 DNS 结果必须为公网 IP，连接固定一次解析选定 IP 并验证原主机 TLS；不经代理重新解析，不发送 Cookie/Key。每跳重新校验，最多 2 次跳转，单连接不重试。媒体下载可用性与系统代理不同，必须现场单列。
 - 文件控制：最多 100 MiB/120 秒、最多 2 个并行下载；使用临时且已 unlink 的 spool，完整读取、长度/可用 MD5/MP4 容器视频轨/加密标记校验后才发 attachment。前端完整接收 Blob、验证类型/大小/ftyp 后，保存 `tiktok_<video_id>.mp4` 到浏览器下载目录。空/HTML/截断/失败不保存文件，不改变收藏。
-- 媒体签名：只保存在服务器私有 SQLite 中，不进入 HTTP JSON、前端或日志。有效期不超过观察后 1 小时和来源过期时间中较早者；保存链接元数据，不持久保存 MP4，不创建图片/素材记录。过期不会自动调用供应商。
+- 媒体签名：MP4 签名只保存在服务器私有 SQLite 中，不进入 HTTP JSON、前端或日志。带 sign/token/auth 等参数或 fragment 的封面地址也不再透传，使用已有占位图；无签名封面继续显示，未扩展封面代理平台。有效期不超过观察后 1 小时和来源过期时间中较早者；保存链接元数据，不持久保存 MP4，不创建图片/素材记录。过期不会自动调用供应商。
 - 刷新：独立 POST `/api/video-discovery/videos/{video_id}/refresh-media`，仅用户点击调用 TT-06；URL 来自已知 ID 的服务器原链接，固定 get_transcript=false、trim=false、download_media=false，校验 aweme_id 后仅更新下载信息，不重写搜索元数据和收藏。[TT-06 文档](https://docs.scrapecreators.com/v2/tiktok/video/)说明 download_media=true 会产生媒体持久化费用，本轮不启用。
 - 预算：现场最多 2 次 TT-17（JP/MY）与 1 次明确点击的 TT-06；零重试、零自动翻页，按实际返回 credits 记录。用户没有指定允许下载的真实视频；若来源限制下载，按实际权限记录未完成真实下载，不放宽规则。
 

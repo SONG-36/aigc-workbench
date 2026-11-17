@@ -7,7 +7,7 @@ import json
 import re
 from typing import Protocol
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit, urlunsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit, parse_qsl
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .video_discovery import VideoDiscoveryError, VideoMetadata, video_identity, search_region
@@ -135,6 +135,12 @@ def cover_url(video: dict) -> str | None:
                 continue
             try:
                 parts = urlsplit(url)
+                # Covers were formerly passed through. A signed media URL is private even when
+                # it names an image: use the existing placeholder instead of exposing its token.
+                private_parameters = any(re.search(r'sign|token|auth|credential|policy|key', name, re.I)
+                    for name, _ in parse_qsl(parts.query, keep_blank_values=True, max_num_fields=64))
+                if parts.fragment or private_parameters:
+                    continue
                 if parts.scheme == "https" and parts.hostname and parts.username is None and parts.password is None and parts.port in (None, 443):
                     return url
             except ValueError:
