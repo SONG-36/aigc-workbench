@@ -20,6 +20,7 @@ from .c01_context import C01Error
 from .pilot_http import pilot_boundary, peer_allowed, attach_frontend
 from .video_discovery import VideoDiscoveryService
 from .video_discovery_provider import ScrapeCreatorsTT17Provider
+from .video_discovery_download import VideoDownloader
 from .video_discovery_store import VideoDiscoveryStore
 from .video_discovery_api import router as video_discovery_router
 
@@ -33,7 +34,7 @@ def error(status: int, code: str, message: str, **extra) -> JSONResponse:
 
 
 def create_app(settings: Settings | None = None, *, generation_transport=None, understanding_transport=None,
-               video_discovery_transport=None) -> FastAPI:
+               video_discovery_transport=None, video_media_transport=None) -> FastAPI:
     settings = settings or Settings.from_environment()
     pilot = settings.environment == "pilot"
     networks = pilot_boundary(settings) if pilot else ()
@@ -46,7 +47,8 @@ def create_app(settings: Settings | None = None, *, generation_transport=None, u
         files.initialize()
         app.state.task_service = TaskService(store, files)
         app.state.video_discovery_service = VideoDiscoveryService(
-            settings, VideoDiscoveryStore(store), ScrapeCreatorsTT17Provider(video_discovery_transport))
+            settings, VideoDiscoveryStore(store), ScrapeCreatorsTT17Provider(video_discovery_transport),
+            VideoDownloader(video_media_transport))
         app.state.generation_service = GenerationApplication(settings, app.state.task_service, store,
                                                               transport=generation_transport, responses_transport=understanding_transport)
         app.state.generation_service.start()

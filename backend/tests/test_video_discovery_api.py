@@ -61,7 +61,7 @@ def test_http_historical_fields_service_store_and_favorite_marker(http):
     assert len(wire.calls) == 2
 
 
-@pytest.mark.parametrize("body", [{}, {"query": None}, {"query": 123}, {"query": "  "}, {"query": "x"*201}, {"query": "x", "region": "CN"}])
+@pytest.mark.parametrize("body", [{}, {"query": None}, {"query": 123}, {"query": "  "}, {"query": "x"*201}, {"query": "x", "region": "C1"}])
 def test_input_rejection_sends_no_provider_request(http, body):
     client, wire, _ = http
     assert client.post("/api/video-discovery/search", json=body).status_code == 422
@@ -76,7 +76,7 @@ def test_input_rejection_sends_no_provider_request(http, body):
 ])
 def test_service_error_mapping(http, monkeypatch, code, status, unknown):
     client, wire, _ = http
-    def fail(query):
+    def fail(query, region="US"):
         raise VideoDiscoveryError(code, "明确的搜索错误。", outcome_unknown=unknown)
     monkeypatch.setattr(client.app.state.video_discovery_service, "search", fail)
     response = client.post("/api/video-discovery/search", json={"query": "foam cannon"})
@@ -149,7 +149,7 @@ def test_production_page_refresh_unknown_paths_and_search_origin(http, tmp_path)
         assert client.post("/api/video-discovery/search", json={"query": "foam cannon"}).status_code == 200
 
 
-def test_v10_to_v15_isolated_chain_preserves_old_image_task_and_rolls_back(tmp_path, monkeypatch, png):
+def test_v10_to_latest_isolated_chain_preserves_old_image_task_and_rolls_back(tmp_path, monkeypatch, png):
     directory = tmp_path / "legacy-v10"
     directory.mkdir()
     database = SQLiteTaskStore(directory / "workbench.sqlite3")
@@ -182,7 +182,7 @@ def test_v10_to_v15_isolated_chain_preserves_old_image_task_and_rolls_back(tmp_p
     database.initialize()
     database.initialize()
     with database.connection() as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 16
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert db.execute("SELECT initial_title FROM task_creations").fetchone()[0] == "V10 historical task"
     with TestClient(create_app(Settings(directory)), base_url="http://localhost") as client:

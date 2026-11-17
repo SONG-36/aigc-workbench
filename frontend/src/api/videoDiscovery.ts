@@ -1,6 +1,7 @@
 import { ApiError, request } from './tasks'
 
 export type VideoCounter = number | string | null
+export type VideoDownloadStatus = 'ready' | 'restricted' | 'unknown' | 'unavailable' | 'expired' | 'needs_refresh'
 
 export interface DiscoveryVideo {
   video_id: string
@@ -16,12 +17,13 @@ export interface DiscoveryVideo {
   saved_at: string | null
   cover_url: string | null
   title: string | null
+  download_status?: VideoDownloadStatus
 }
 
 export interface VideoSearchResult {
   items: DiscoveryVideo[]
   query: string
-  region: 'US'
+  region: string
   date_posted: 'this-week'
   observed_at: string
   skipped_count: number
@@ -30,6 +32,11 @@ export interface VideoSearchResult {
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function normalizeRegion(region: string): string {
+  if (!/^[a-zA-Z]{2}$/.test(region.trim())) throw new Error('地区需要两位英文字母国家代码。')
+  return region.trim().toUpperCase()
 }
 
 function nullableText(value: unknown): value is string | null {
@@ -68,13 +75,16 @@ function decodeVideos(value: unknown): DiscoveryVideo[] {
       || !(item.saved_at === null || timestamp(item.saved_at)) || item.is_favorited !== (item.saved_at !== null)) {
       throw new Error('服务器返回的视频字段无效，未展示该批结果。')
     }
+    if (item.download_status !== undefined && !['ready', 'restricted', 'unknown', 'unavailable', 'expired', 'needs_refresh'].includes(item.download_status as string)) {
+      throw new Error('服务器返回的下载状态无效。')
+    }
     identities.add(item.video_id)
   }
   return value as DiscoveryVideo[]
 }
 
 function decodeResult(value: unknown): VideoSearchResult {
-  if (!record(value) || typeof value.query !== 'string' || value.region !== 'US' || value.date_posted !== 'this-week'
+  if (!record(value) || typeof value.query !== 'string' || typeof value.region !== 'string' || !/^[A-Z]{2}$/.test(value.region) || value.date_posted !== 'this-week'
     || !timestamp(value.observed_at) || !Number.isSafeInteger(value.skipped_count) || (value.skipped_count as number) < 0
     || !Number.isSafeInteger(value.duplicate_count) || (value.duplicate_count as number) < 0) {
     throw new Error('服务器返回的视频搜索格式无效。')
@@ -82,12 +92,13 @@ function decodeResult(value: unknown): VideoSearchResult {
   return { ...value, items: decodeVideos(value.items) } as VideoSearchResult
 }
 
-export async function searchVideos(query: string, signal: AbortSignal): Promise<VideoSearchResult> {
+export async function searchVideos(query: string, signal: AbortSignal, region = 'US'): Promise<VideoSearchResult> {
+  region = normalizeRegion(region)
   let value: unknown
   try {
     value = await request('/video-discovery/search', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query }), signal,
+      body: JSON.stringify({ query, region }), signal,
     })
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === undefined) {
@@ -97,6 +108,7 @@ export async function searchVideos(query: string, signal: AbortSignal): Promise<
   }
   const result = decodeResult(value)
   if (result.query !== query.trim()) throw new Error('服务器返回的关键词与本次搜索不一致。')
+  if (result.region !== region) throw new Error('服务器返回的地区与本次搜索不一致。')
   return result
 }
 
@@ -113,4 +125,46 @@ export async function addVideoFavorite(videoId: string, signal: AbortSignal): Pr
 
 export async function removeVideoFavorite(videoId: string, signal: AbortSignal): Promise<void> {
   await request(`/video-discovery/favorites/${encodeURIComponent(videoId)}`, { method: 'DELETE', signal })
+}
+
+export async function refreshVideoMedia(videoId: string, signal: AbortSignal): Promise<{ video: DiscoveryVideo; credits: number | null }> {
+  const value = await request(`/video-discovery/videos/${encodeURIComponent(videoId)}/refresh-media`, { method: 'POST', signal })
+  if (!record(value)) throw new Error('服务器返回的下载信息无效。')
+  const [video] = decodeVideos([value.video])
+  if (video.video_id !== videoId) throw new Error('服务器返回的视频身份不一致。')
+  const usage = record(value.provider_usage) ? value.provider_usage : {}
+  const credits = typeof usage.credits_charged === 'number' && Number.isSafeInteger(usage.credits_charged) && usage.credits_charged >= 0 ? usage.credits_charged : null
+  return { video, credits }
+}
+
+export async function downloadVideo(videoId: string, signal: AbortSignal): Promise<void> {
+  if (!/^[0-9]{1,64}$/.test(videoId)) throw new Error('视频 ID 格式无效。')
+  let response: Response
+  try {
+    response = await fetch(`/api/video-discovery/videos/${encodeURIComponent(videoId)}/download`, { method: 'POST', signal })
+  } catch { throw new Error('视频下载连接中断，未保存文件。') }
+  if (!response.ok) {
+    let message = '视频下载失败，未保存文件。'
+    try { message = (await response.json()).error?.message || message } catch { /* Fixed fallback; never download an error body. */ }
+    throw new Error(message)
+  }
+  if (response.headers.get('content-type')?.split(';')[0] !== 'video/mp4') throw new Error('服务器未返回 MP4，未保存文件。')
+  const declared = Number(response.headers.get('content-length'))
+  if (!Number.isSafeInteger(declared) || declared <= 0 || declared > 100 * 1024 * 1024) throw new Error('视频大小无效，未保存文件。')
+  let blob: Blob
+  try { blob = await response.blob() } catch { throw new Error('视频下载中断，未保存不完整文件。') }
+  if (signal.aborted) throw new Error('下载已取消。')
+  if (blob.size !== declared || blob.size < 12) throw new Error('视频接收不完整，未保存文件。')
+  const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer())
+  if (signal.aborted) throw new Error('下载已取消。')
+  if (String.fromCharCode(...head.slice(4, 8)) !== 'ftyp') throw new Error('视频格式无效，未保存文件。')
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url; anchor.download = `tiktok_${videoId}.mp4`
+  document.body.appendChild(anchor)
+  try { anchor.click() } finally {
+    anchor.remove()
+    // Give the browser time to take ownership of the Blob before releasing its URL.
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  }
 }

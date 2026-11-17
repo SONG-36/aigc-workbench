@@ -59,7 +59,7 @@ it('waits for an explicit search under StrictMode and renders historical fields 
   expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   expect(wire).toHaveBeenCalledTimes(1)
   expect(wire.mock.calls[0][0]).toBe('/api/video-discovery/search')
-  expect(JSON.parse(wire.mock.calls[0][1].body)).toEqual({ query: 'foam cannon' })
+  expect(JSON.parse(wire.mock.calls[0][1].body)).toEqual({ query: 'foam cannon', region: 'US' })
   expect(screen.getByRole('button', { name: `收藏视频 ${video.video_id}` })).toBeInTheDocument()
 })
 

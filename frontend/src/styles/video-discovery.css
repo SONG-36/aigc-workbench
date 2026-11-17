@@ -4,6 +4,12 @@
 .video-search-controls { display: flex; gap: 12px; }
 .video-search-controls input { flex: 1; min-width: 0; }
 .video-search-controls button { flex-shrink: 0; }
+.video-search-controls { align-items: end; }
+.video-search-controls > input { align-self: stretch; }
+.video-region-label { flex: 0 0 150px; font-size: 12px; }
+.video-region-label input, .video-region-label select { display: block; width: 100%; margin-top: 4px; }
+.video-refresh-media { font-size: 12px; margin-top: 8px; }
+.video-download-note { font-size: 12px; margin: 12px 0 0; }
 .video-search p { margin: 12px 0 0; }
 .video-results-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin: 24px 0 16px; }
 .video-results-heading p { margin: 0; }

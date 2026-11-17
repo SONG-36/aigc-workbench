@@ -240,7 +240,7 @@ M0 的 2026-11-17 现场快照确认目标为 `xliadmin@192.168.112.161`，Ubunt
 
 ## 8. 开发进展记录
 
-M0～M3 以下记录保留各阶段交付时的事实与待办；部署目标、提交状态及真实验收的最新结论以末尾 M4 记录为准。
+M0～M4 以下记录保留各阶段交付时的事实与待办。M5 是地区和下载的独立增量范围；本轮最新结论在末尾 M5 记录中追加，不追改 M4 历史验收。
 
 ### M0
 
@@ -534,3 +534,21 @@ VIDEO_ROOT=/Users/andy_server/apps/aigc-workbench-video-pilot
 M4 要求的 Mac mini 实际部署与真实业务闭环已完成。Ubuntu Docker/Compose 文件、M0 研究成果及现有 Ubuntu 实例均未更改，后续部署另行执行。LaunchAgent 当前 GUI 会话运行与必要重启已验证，退出登录/断电重启后的无人值守运行未验收。本轮原链接只抽查 1 条；视频相关性、内容质量、其余原链接可播放性和后续 CDN 有效期仍需运营逐条判断。新实例没有迁入旧图片任务，原 8030 继续承载它们。
 
 分支仍为 `feat/video-discovery-v01`、无 upstream，origin 不变，未 Push。M3 与 M4 源码已经分别本地提交；本验收文档作为后续独立文档提交记录，运行 Release 保持 `930e17a`。原有 `.obsidian/`、`1/`、`deploy/ubuntu/`、`logo.jpg` 均保留，基线 15 个无关未跟踪文件无删除；其中 `.obsidian/workspace.json` 内容哈希在执行期间被外部更改，该文件不在工具写入或暂存范围，没有回退覆盖。
+
+
+### M5 — 2026-11-17：地区选择与受控 MP4 下载（工程完成，现场验收进行中）
+
+本轮从 `42a70c5` 开始，分支 `feat/video-discovery-v01`；生产初始 Release `930e17a`，实际 V15 库已有 39 条视频、0 收藏，不能按 M4 收尾的 30 条推断当前数据。
+
+- 地区：默认 US，US/JP/MY/GB 与其他两位 ASCII 字母代码，前后端去空白并统一大写；query 与 region 一同到 TT-17。结果显示本次实际代理地区；this-week/单页不变。供应商说明 region 是代理国家，不按视频来源严格过滤：[TT-17 文档](https://docs.scrapecreators.com/v1/tiktok/search/keyword/)。
+- 数据：V15 的视频表 CHECK 限定 US，V16 只重建该视频表的地区 CHECK 并新增 `video_discovery_media`；旧图片表不变、全局 video_id/收藏主键/首次收藏时间不变。测试中的 schema 断言随新上限改为 16，不改变图片业务逻辑。
+- 下载：搜索和收藏卡片均有“下载 MP4”，POST `/api/video-discovery/videos/{video_id}/download`；只使用服务器已保存的来源，不接收 URL。明确允许下载且 prevent_download=false 才可用；未知许可、私有/付费/预览/DRM 不下载。历史 P01 19 条和 P02 5 条均 allow_download=false，媒体地址的存在不能代替许可。
+- 来源控制：HTTPS/精确 CDN 域后缀白名单，所有 DNS 结果必须为公网 IP，连接固定一次解析选定 IP 并验证原主机 TLS；不经代理重新解析，不发送 Cookie/Key。每跳重新校验，最多 2 次跳转，单连接不重试。媒体下载可用性与系统代理不同，必须现场单列。
+- 文件控制：最多 100 MiB/120 秒、最多 2 个并行下载；使用临时且已 unlink 的 spool，完整读取、长度/可用 MD5/MP4 容器视频轨/加密标记校验后才发 attachment。前端完整接收 Blob、验证类型/大小/ftyp 后，保存 `tiktok_<video_id>.mp4` 到浏览器下载目录。空/HTML/截断/失败不保存文件，不改变收藏。
+- 媒体签名：只保存在服务器私有 SQLite 中，不进入 HTTP JSON、前端或日志。有效期不超过观察后 1 小时和来源过期时间中较早者；保存链接元数据，不持久保存 MP4，不创建图片/素材记录。过期不会自动调用供应商。
+- 刷新：独立 POST `/api/video-discovery/videos/{video_id}/refresh-media`，仅用户点击调用 TT-06；URL 来自已知 ID 的服务器原链接，固定 get_transcript=false、trim=false、download_media=false，校验 aweme_id 后仅更新下载信息，不重写搜索元数据和收藏。[TT-06 文档](https://docs.scrapecreators.com/v2/tiktok/video/)说明 download_media=true 会产生媒体持久化费用，本轮不启用。
+- 预算：现场最多 2 次 TT-17（JP/MY）与 1 次明确点击的 TT-06；零重试、零自动翻页，按实际返回 credits 记录。用户没有指定允许下载的真实视频；若来源限制下载，按实际权限记录未完成真实下载，不放宽规则。
+
+当前工程验证：后端全量 626 passed / 1 既有 strict xfail，前端 18 文件 / 147 passed，TypeScript 和生产构建通过。新增 59 个后端 M5 用例、21 个前端用例；V15→V16 失败回滚、跨地区收藏、媒体权限、DNS 固定/私网拒绝、跳转、大小/完整性/格式/中断及临时文件释放均通过。图片业务代码未改，仅相关测试 schema 期望升级。
+
+本地离线真实浏览器已在 TEST_ONLY 8059 页面从注入 Transport 下载 CC0 花朵 MP4，文件在 MacBook Downloads，18729 bytes，SHA-256 `9b693235ef7f299b9c68d93fd0e3aa16d4a206bc333cbe004fc841137fcd0e3c`。该证据只证明浏览器保存链路，不是 TikTok 实际下载成功。后续追加服务器备份、Release、真实地区/权限/credits 和最终结论。

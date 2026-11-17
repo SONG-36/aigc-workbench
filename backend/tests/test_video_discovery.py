@@ -297,6 +297,7 @@ def legacy_database(tmp_path, monkeypatch, png):
     # Exercise the existing V14 schema with the new additive step held out.
     with monkeypatch.context() as scope:
         scope.setattr(persistence, "V15_TABLES", ())
+        scope.setattr(persistence.SQLiteTaskStore, "_upgrade_v16", lambda *args: None)
         with TestClient(create_app(settings), base_url="http://localhost") as client:
             for mode in ["quick_a", "quick_b", "listing"]:
                 payload = {"title": mode, "mode": mode, "operation_id": str(uuid4())}
@@ -315,7 +316,7 @@ def legacy_database(tmp_path, monkeypatch, png):
     return settings, tasks, assets, png
 
 
-def test_v14_to_v15_preserves_image_schema_rows_assets_and_rollback(legacy_database, monkeypatch):
+def test_v14_to_latest_preserves_image_schema_rows_assets_and_rollback(legacy_database, monkeypatch):
     settings, tasks, assets, png_bytes = legacy_database
     before_definitions, before_rows = image_inventory(settings.database_path)
     original = persistence.V15_TABLES
@@ -333,7 +334,7 @@ def test_v14_to_v15_preserves_image_schema_rows_assets_and_rollback(legacy_datab
     assert [row for row in after_definitions if not row[1].startswith("video_discovery_")] == before_definitions
     assert {name: after_rows[name] for name in before_rows} == before_rows
     with database.connection() as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 16
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
     with TestClient(create_app(settings), base_url="http://localhost") as client:
         assert client.get("/api/tasks").json() == sorted(tasks, key=lambda item: item["created_at"], reverse=True)

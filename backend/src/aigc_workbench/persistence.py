@@ -264,7 +264,7 @@ class SQLiteTaskStore:
             connection.execute("PRAGMA foreign_keys = OFF")
             connection.execute("BEGIN IMMEDIATE")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version not in {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}:
+            if version not in {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}:
                 raise RuntimeError(f"Unsupported database schema version: {version}")
             if version == 0:
                 connection.execute(V1_TASKS)
@@ -338,8 +338,28 @@ class SQLiteTaskStore:
                 for statement in V15_TABLES:
                     connection.execute(statement)
                 connection.execute('PRAGMA user_version = 15')
+                version = 15
+            if version == 15:
+                self._upgrade_v16(connection)
+                connection.execute('PRAGMA user_version = 16')
             if connection.execute("PRAGMA foreign_key_check").fetchone():
                 raise RuntimeError("Database foreign-key validation failed")
+
+    def _upgrade_v16(self, connection: sqlite3.Connection) -> None:
+        # Rebuild only the video table's former US-only CHECK, preserving every row and FK identity.
+        definition = V15_TABLES[0].replace('IF NOT EXISTS video_discovery_items', 'video_discovery_items_next')
+        definition = definition.replace("CHECK(region = 'US')",
+            "CHECK(length(region) = 2 AND region NOT GLOB '*[^A-Z]*')")
+        connection.execute(definition)
+        connection.execute('INSERT INTO video_discovery_items_next SELECT * FROM video_discovery_items')
+        connection.execute('DROP TABLE video_discovery_items')
+        connection.execute('ALTER TABLE video_discovery_items_next RENAME TO video_discovery_items')
+        connection.execute("""CREATE TABLE IF NOT EXISTS video_discovery_media (
+            video_id TEXT PRIMARY KEY NOT NULL REFERENCES video_discovery_items(video_id),
+            status TEXT NOT NULL CHECK(status IN ('ready','restricted','unknown','unavailable')),
+            observed_at TEXT NOT NULL, source_url TEXT, expires_at INTEGER,
+            expected_size INTEGER, expected_md5 TEXT
+        )""")
 
     def _upgrade_v14(self, connection: sqlite3.Connection) -> None:
         # 仅扩展 Task.mode 和版本化商品文字；旧素材、Run、版本与审核表保持原样。

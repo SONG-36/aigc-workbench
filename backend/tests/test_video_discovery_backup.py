@@ -1,4 +1,4 @@
-"""M4: full V15 runtime backup preserves image evidence and shared video identities."""
+"""M4/M5: full latest-schema runtime backup preserves image evidence and shared video identities."""
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
@@ -15,7 +15,7 @@ from aigc_workbench.app import create_app
 from aigc_workbench.pilot_backup import create, verify, restore, inventory
 
 
-def test_v15_full_backup_restores_favorites_and_original_image_business(pilot, tmp_path_factory, monkeypatch):
+def test_latest_full_backup_restores_favorites_and_original_image_business(pilot, tmp_path_factory, monkeypatch):
     settings, g, _, version = pilot
     settings = replace(settings, enable_video_search=True)
     monkeypatch.setenv('SCRAPECREATORS_API_KEY', TEST_KEY)
@@ -39,7 +39,7 @@ def test_v15_full_backup_restores_favorites_and_original_image_business(pilot, t
         assert http.get('/api/video-discovery/favorites').json() == [saved]
     target = tmp_path_factory.mktemp('mixed-v15-recovery')
     before = inventory(settings.data_dir)
-    assert before['schema'] == 15 and before['assets_checked'] > 0 and before['versions_checked'] > 0
+    assert before['schema'] == 16 and before['assets_checked'] > 0 and before['versions_checked'] > 0
     assert before['tables']['image_reviews']['rows'] > 0
     assert before['tables']['video_discovery_items']['rows'] == 19
     assert before['tables']['video_discovery_favorites']['rows'] == 1

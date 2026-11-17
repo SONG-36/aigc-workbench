@@ -10,7 +10,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from .video_discovery import VideoDiscoveryError, VideoMetadata, video_identity
+from .video_discovery import VideoDiscoveryError, VideoMetadata, video_identity, search_region
+from .video_discovery_download import media_from_video
 
 ENDPOINT = "https://api.scrapecreators.com/v1/tiktok/search/keyword"
 TIMEOUT_SECONDS = 90
@@ -86,7 +87,7 @@ def video_url(value: object, identity: str) -> str | None:
         return None
 
 
-def normalize_video(item: object, query: str, observed_at: str) -> VideoMetadata | None:
+def normalize_video(item: object, query: str, observed_at: str, region: str = 'US') -> VideoMetadata | None:
     video = item.get("aweme_info") if isinstance(item, dict) else None
     if not isinstance(video, dict):
         return None
@@ -115,7 +116,8 @@ def normalize_video(item: object, query: str, observed_at: str) -> VideoMetadata
         like_count=nonnegative_integer(stats.get("digg_count")),
         comment_count=nonnegative_integer(stats.get("comment_count")),
         title=text(video.get("desc")), video_region=text(video.get("region")),
-        observed_at=observed_at, query=query, cover_url=cover_url(video),
+        observed_at=observed_at, query=query, region=region, cover_url=cover_url(video),
+        media=media_from_video(video, observed_at),
     )
 
 
@@ -144,8 +146,9 @@ class ScrapeCreatorsTT17Provider:
     def __init__(self, transport: TT17Transport | None = None):
         self.transport = transport if transport is not None else UrllibTT17Transport()
 
-    def search(self, query: str, key: str) -> TT17SearchResult:
-        url = ENDPOINT + "?" + urlencode({"query": query, "region": "US", "date_posted": "this-week"})
+    def search(self, query: str, key: str, region: str = 'US') -> TT17SearchResult:
+        region = search_region(region)
+        url = ENDPOINT + "?" + urlencode({"query": query, "region": region, "date_posted": "this-week"})
         status, body = self.transport.get(url, headers={
             "x-api-key": key, "Accept": "application/json", "Accept-Encoding": "identity",
         }, timeout=TIMEOUT_SECONDS)
@@ -166,7 +169,7 @@ class ScrapeCreatorsTT17Provider:
         items = {}
         skipped = duplicates = 0
         for row in rows:
-            video = normalize_video(row, query, observed_at)
+            video = normalize_video(row, query, observed_at, region)
             if video is None:
                 skipped += 1
             elif video.video_id in items:
@@ -176,3 +179,29 @@ class ScrapeCreatorsTT17Provider:
         return TT17SearchResult(tuple(items.values()), observed_at, skipped, duplicates,
             nonnegative_integer(payload.get("credits_charged")),
             nonnegative_integer(payload.get("credits_remaining")))
+
+    def refresh_media(self, record: dict, key: str):
+        identity = record['video_id']
+        canonical = video_url(record['video_url'], identity)
+        if canonical is None:
+            raise VideoDiscoveryError('VIDEO_NOT_FOUND', '服务器没有该视频的有效原链接。')
+        url = 'https://api.scrapecreators.com/v2/tiktok/video?' + urlencode({
+            'url': canonical, 'region': search_region(record['region']),
+            'get_transcript': 'false', 'trim': 'false', 'download_media': 'false'})
+        status, body = self.transport.get(url, headers={'x-api-key': key, 'Accept': 'application/json',
+            'Accept-Encoding': 'identity'}, timeout=TIMEOUT_SECONDS)
+        if status != 200:
+            raise VideoDiscoveryError('VIDEO_PROVIDER_HTTP_ERROR', f'视频供应商返回 HTTP {status}。')
+        if len(body) > MAX_RESPONSE_BYTES:
+            raise VideoDiscoveryError('VIDEO_RESPONSE_TOO_LARGE', '视频详情响应超过大小限制。', outcome_unknown=True)
+        try:
+            payload = json.loads(body)
+        except (ValueError, UnicodeError, RecursionError):
+            raise VideoDiscoveryError('VIDEO_RESPONSE_INVALID', '视频详情响应无法解析。') from None
+        if not isinstance(payload, dict) or payload.get('success') is not True:
+            raise VideoDiscoveryError('VIDEO_PROVIDER_ERROR', '供应商未确认视频详情成功。')
+        video = payload.get('aweme_detail')
+        if not isinstance(video, dict) or video_identity(video.get('aweme_id')) != identity:
+            raise VideoDiscoveryError('VIDEO_RESPONSE_INVALID', '视频详情身份不一致，未更新下载信息。')
+        media = media_from_video(video, datetime.now(timezone.utc).isoformat(timespec='microseconds'))
+        return media, nonnegative_integer(payload.get('credits_charged')), nonnegative_integer(payload.get('credits_remaining'))

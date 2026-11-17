@@ -238,7 +238,7 @@ def test_listing_materials_versions_and_no_reference_candidates_survive_backup(c
         assert materials(client,task,'UPDATED_LONG_TEXT\n'+'parameter '*1000,1).status_code==200
         saved=client.get('/api/tasks/'+task).json()['listing_materials']
     archive=tmp_path/'backup';manifest=backup(settings.data_dir.parent,settings.data_dir,archive)
-    assert manifest['inventory']['schema']==15 and manifest['inventory']['versions_checked']==1
+    assert manifest['inventory']['schema']== 16 and manifest['inventory']['versions_checked']==1
     restored=restore(archive,tmp_path/'restored');new_settings=replace(settings,data_dir=tmp_path/'restored'/'f01')
     with TestClient(create_app(new_settings,generation_transport=images),base_url='http://localhost') as client:
         assert client.get('/api/tasks/'+task).json()['listing_materials']==saved
@@ -276,7 +276,7 @@ def test_v13_migration_failure_rolls_back_and_preserves_quick_a_b_history(config
             assert sorted(db.execute('SELECT * FROM '+table).fetchall(),key=str)==rows
     monkeypatch.setattr(SQLiteTaskStore,'_upgrade_v14',original);SQLiteTaskStore(config.database_path).initialize()
     with sqlite3.connect(config.database_path) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0]==15 and not db.execute('PRAGMA foreign_key_check').fetchall()
+        assert db.execute('PRAGMA user_version').fetchone()[0]== 16 and not db.execute('PRAGMA foreign_key_check').fetchall()
         for table,(cols,rows) in before.items():assert sorted(db.execute('SELECT '+','.join(cols)+' FROM '+table).fetchall(),key=str)==rows
     with TestClient(create_app(config,generation_transport=images),base_url='http://localhost') as client:
         for path,task,v,d,png in saved:

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { searchVideos } from '../api/videoDiscovery'
+import { searchVideos, normalizeRegion, downloadVideo, refreshVideoMedia } from '../api/videoDiscovery'
 import type { DiscoveryVideo, VideoCounter, VideoSearchResult } from '../api/videoDiscovery'
 import { Icon } from '../components/Icon'
 import { useVideoFavorites } from '../hooks/useVideoFavorites'
@@ -28,6 +28,38 @@ function VideoCard({ video, locked, writing, onFavorite }: {
   onFavorite: (id: string, saved: boolean) => Promise<void>
 }) {
   const author = video.author_handle ? `@${video.author_handle}` : video.author_id || '作者未知'
+  const [mediaStatus, setMediaStatus] = useState(video.download_status || 'needs_refresh')
+  const [mediaBusy, setMediaBusy] = useState<'download' | 'refresh' | null>(null)
+  const [mediaError, setMediaError] = useState('')
+  const [mediaNotice, setMediaNotice] = useState('')
+  const mediaActive = useRef<AbortController | null>(null)
+  useEffect(() => { setMediaStatus(video.download_status || 'needs_refresh') }, [video.download_status])
+  useEffect(() => () => { mediaActive.current?.abort(); mediaActive.current = null }, [])
+  async function mediaAction(action: 'download' | 'refresh') {
+    if (mediaActive.current) return
+    const controller = new AbortController(); mediaActive.current = controller
+    setMediaBusy(action); setMediaError(''); setMediaNotice('')
+    const timeout = window.setTimeout(() => controller.abort(), 150_000)
+    try {
+      if (action === 'download') {
+        await downloadVideo(video.video_id, controller.signal)
+        if (mediaActive.current === controller) setMediaNotice('已交给浏览器保存，请查看下载列表。下载不会改变收藏。')
+      } else {
+        const refreshed = await refreshVideoMedia(video.video_id, controller.signal)
+        if (mediaActive.current === controller && !controller.signal.aborted) {
+          setMediaStatus(refreshed.video.download_status || 'needs_refresh')
+          setMediaNotice(`下载信息已刷新；本次供应商积分：${refreshed.credits ?? '未报告'}。`)
+        }
+      }
+    } catch (cause) {
+      if (mediaActive.current === controller) setMediaError(cause instanceof Error ? cause.message : '视频下载失败。')
+    } finally {
+      window.clearTimeout(timeout)
+      if (mediaActive.current === controller) { mediaActive.current = null; setMediaBusy(null) }
+    }
+  }
+  const downloadLabels = { ready: '可尝试下载，实际可用性以媒体来源响应为准。', restricted: '此视频未允许下载；仍可打开原视频。',
+    unknown: '无法确认创作者下载许可，暂不能下载。', unavailable: '未获得可用 MP4 媒体。', expired: '下载信息已过期，可主动刷新。', needs_refresh: '尚无下载信息，可主动刷新。' }
   return <article className="video-card" aria-label={`视频 ${video.video_id}`}>
     <Cover key={video.cover_url} url={video.cover_url} />
     <div className="video-card-content">
@@ -51,7 +83,14 @@ function VideoCard({ video, locked, writing, onFavorite }: {
           onClick={() => { void onFavorite(video.video_id, !video.is_favorited) }}>
           {writing ? '正在保存…' : video.is_favorited ? '取消收藏' : '收藏视频'}
         </button>
+        <button type="button" disabled={mediaBusy !== null} aria-label={`下载 MP4 ${video.video_id}`}
+          onClick={() => { void mediaAction('download') }}>{mediaBusy === 'download' ? '正在准备下载…' : '下载 MP4'}</button>
       </div>
+      <p className="muted video-download-note">{downloadLabels[mediaStatus]}</p>
+      <button type="button" className="video-refresh-media" disabled={mediaBusy !== null} aria-label={`刷新下载信息 ${video.video_id}`}
+        onClick={() => { void mediaAction('refresh') }}>{mediaBusy === 'refresh' ? '正在刷新…' : '刷新下载信息（TT-06，消耗供应商积分）'}</button>
+      {mediaError && <p role="alert" className="error">{mediaError}</p>}
+      {mediaNotice && <p role="status">{mediaNotice}</p>}
     </div>
   </article>
 }
@@ -62,6 +101,8 @@ export function VideoDiscovery() {
   const library = useVideoFavorites(view)
   const [hideSaved, setHideSaved] = useState(false)
   const [query, setQuery] = useState('')
+  const [regionChoice, setRegionChoice] = useState('US')
+  const [customRegion, setCustomRegion] = useState('')
   const [result, setResult] = useState<VideoSearchResult | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -74,12 +115,15 @@ export function VideoDiscovery() {
 
   async function search() {
     if (active.current || !query.trim()) return
+    let region: string
+    try { region = normalizeRegion(regionChoice === 'other' ? customRegion : regionChoice) }
+    catch (cause) { setError((cause as Error).message); return }
     const controller = new AbortController()
     active.current = controller
     setBusy(true)
     setError('')
     try {
-      const next = await searchVideos(query.trim(), controller.signal)
+      const next = await searchVideos(query.trim(), controller.signal, region)
       if (active.current === controller && !controller.signal.aborted) {
         setResult(next)
         void library.reload()
@@ -120,14 +164,22 @@ export function VideoDiscovery() {
       <label htmlFor="video-query">搜索关键词</label>
       <div className="video-search-controls"><input id="video-query" value={query} maxLength={200} required disabled={busy}
         placeholder="例如 foam cannon" onChange={event => setQuery(event.target.value)} />
+        <label className="video-region-label">代理地区<select aria-label="代理地区" value={regionChoice} disabled={busy}
+          onChange={event => setRegionChoice(event.target.value)}>
+          <option value="US">US · 美国</option><option value="JP">JP · 日本</option><option value="MY">MY · 马来西亚</option><option value="GB">GB · 英国</option><option value="other">其他地区</option>
+        </select></label>
+        {regionChoice === 'other' && <label className="video-region-label">国家代码<input aria-label="国家代码" value={customRegion}
+          placeholder="例如 SG" maxLength={2} pattern="[A-Za-z]{2}" required disabled={busy}
+          onChange={event => setCustomRegion(event.target.value.toUpperCase())} /></label>}
         <button className="primary" type="submit" disabled={busy || !query.trim()}>{busy ? '正在搜索…' : '搜索视频'}</button></div>
-      <p className="muted">US 代理 · this-week · 单页返回。时间以北京时间显示。</p>
+      <p className="muted">地区是供应商代理地区，不保证按视频来源国家严格过滤。this-week · 单页返回，时间以北京时间显示。</p>
     </form>
     {busy && <p role="status" className="loading-line"><Icon name="refresh" className="is-spinning" />正在搜索视频…</p>}
     {error && <p role="alert" className="error">{error}</p>}
     {result && <section aria-label="搜索结果" aria-busy={busy}>
       <div className="video-results-heading"><h2>“{result.query}”的搜索结果</h2><p className="muted">显示 {visible.length} / {result.items.length} 条视频</p>
         <label className="video-hide-saved"><input type="checkbox" checked={hideSaved} onChange={event => setHideSaved(event.target.checked)} />隐藏已收藏</label></div>
+      <p className="muted">本次搜索使用代理地区：{result.region} · this-week · 单页</p>
       {(result.skipped_count > 0 || result.duplicate_count > 0) && <p className="notice">已跳过 {result.skipped_count} 条无效记录，合并 {result.duplicate_count} 条重复记录。</p>}
       {visible.length === 0
         ? <div className="empty"><h3>{result.items.length === 0 ? '未找到视频' : '当前结果均已收藏'}</h3>
