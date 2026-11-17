@@ -53,6 +53,8 @@ class TT17SearchResult:
     observed_at: str
     skipped_count: int
     duplicate_count: int
+    credits_charged: int | None = None
+    credits_remaining: int | None = None
 
 
 def nonnegative_integer(value: object) -> int | None:
@@ -171,4 +173,6 @@ class ScrapeCreatorsTT17Provider:
                 duplicates += 1
             else:
                 items[video.video_id] = video
-        return TT17SearchResult(tuple(items.values()), observed_at, skipped, duplicates)
+        return TT17SearchResult(tuple(items.values()), observed_at, skipped, duplicates,
+            nonnegative_integer(payload.get("credits_charged")),
+            nonnegative_integer(payload.get("credits_remaining")))

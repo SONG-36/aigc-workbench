@@ -4,6 +4,8 @@ import importlib.util
 from io import BytesIO
 import json
 from pathlib import Path
+import plistlib
+from types import SimpleNamespace
 import tarfile
 from uuid import uuid4
 
@@ -107,3 +109,51 @@ def test_release_switch_and_rollback_preserve_shared_data_and_reject_directories
         assert (data / 'unchanged.txt').read_text() == 'persisted business data'
     (root / 'current').unlink(); (root / 'current').mkdir()
     with pytest.raises(ValueError): controller.activate(root, 'b' * 40)
+
+
+def test_independent_launchagent_preserves_default_agent_and_uses_own_paths(tmp_path, monkeypatch):
+    controller = module('pilotctl')
+    monkeypatch.setattr(controller.Path, 'home', lambda: tmp_path)
+    root = tmp_path / 'apps/video-pilot'
+    template = root / 'current/deploy' / (controller.LABEL + '.plist')
+    template.parent.mkdir(parents=True)
+    template.write_bytes((ROOT / 'deploy' / template.name).read_bytes())
+    agents = tmp_path / 'Library/LaunchAgents'; agents.mkdir(parents=True)
+    original = agents / (controller.LABEL + '.plist'); original.write_bytes(b'EXISTING AGENT')
+    label = 'com.song36.aigc-workbench-video-pilot'
+    target = controller.install_agent(root, label)
+    payload = plistlib.loads(target.read_bytes())
+    assert payload['Label'] == label and payload['WorkingDirectory'] == str(root / 'current')
+    assert payload['ProgramArguments'][0] == str(root / 'current/backend/.venv/bin/python')
+    assert payload['ProgramArguments'][-1] == str(root / 'shared/pilot.json')
+    assert payload['StandardOutPath'] == str(root / 'shared/logs/stdout.log')
+    assert original.read_bytes() == b'EXISTING AGENT'
+    assert controller.install_agent(root, label) == target
+    target.write_bytes(b'UNKNOWN AGENT')
+    with pytest.raises(ValueError): controller.install_agent(root, label)
+    with pytest.raises(ValueError): controller.install_agent(root, '../other-service')
+
+
+@pytest.mark.parametrize('custom', [False, True])
+def test_controller_restart_only_targets_selected_agent(tmp_path, monkeypatch, custom):
+    import sys
+    controller = module('pilotctl'); calls = []
+    label = 'com.song36.aigc-workbench-video-pilot' if custom else controller.LABEL
+    argv = ['pilotctl', '--root', str(tmp_path), *(['--label', label] if custom else []), 'restart']
+    monkeypatch.setattr(sys, 'argv', argv)
+    states = iter([True, False])
+    def loaded(selected):
+        assert selected == label
+        return next(states)
+    def install(root, selected):
+        assert root == tmp_path and selected == label
+        return tmp_path / (label + '.plist')
+    monkeypatch.setattr(controller, 'loaded', loaded)
+    monkeypatch.setattr(controller, 'wait_stopped', lambda root: calls.append(('wait', root)))
+    monkeypatch.setattr(controller, 'install_agent', install)
+    monkeypatch.setattr(controller.subprocess, 'run', lambda args, **kw: calls.append(args) or SimpleNamespace(returncode=0))
+    assert controller.main() == 0
+    assert calls == [
+        ['launchctl', 'bootout', f'gui/{controller.os.getuid()}/{label}'], ('wait', tmp_path),
+        ['launchctl', 'bootstrap', f'gui/{controller.os.getuid()}', str(tmp_path / (label + '.plist'))],
+    ]

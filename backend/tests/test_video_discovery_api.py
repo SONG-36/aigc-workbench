@@ -100,6 +100,22 @@ def test_empty_missing_zero_cover_and_large_counter_serialization(http):
     assert client.app.state.video_discovery_service.store.list_favorites() == []
 
 
+@pytest.mark.parametrize('charged,remaining,expected', [
+    (1, 23609, {'credits_charged': 1, 'credits_remaining': 23609}),
+    (0, 0, {'credits_charged': 0, 'credits_remaining': 0}),
+    (None, None, {'credits_charged': None, 'credits_remaining': None}),
+    (True, 'SECRET_NOT_A_COUNTER', {'credits_charged': None, 'credits_remaining': None}),
+])
+def test_provider_usage_is_only_whitelisted_optional_numeric_evidence(http, charged, remaining, expected):
+    client, wire, _ = http
+    wire.body = json.dumps({'success': True, 'search_item_list': [],
+        'credits_charged': charged, 'credits_remaining': remaining, 'private_debug': TEST_KEY}).encode()
+    response = client.post('/api/video-discovery/search', json={'query': 'foam cannon'})
+    assert response.status_code == 200 and response.json()['provider_usage'] == expected
+    assert TEST_KEY not in response.text and 'SECRET_NOT_A_COUNTER' not in response.text
+    assert len(wire.calls) == 1
+
+
 def test_actual_provider_error_and_missing_credentials_are_safe(http, monkeypatch):
     client, wire, _ = http
     wire.status, wire.body = 429, TEST_KEY.encode()

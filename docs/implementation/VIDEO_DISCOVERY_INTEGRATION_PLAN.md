@@ -1,12 +1,12 @@
 # TikTok 视频素材模块 V0.1 实施计划
 
-状态为 **M3 IMPLEMENTED / OFFLINE ENGINEERING VERIFIED**。M0～M3 已完成对应工程范围，M4 待实施。更新日期为 2026-11-17。M0 代码基线为 `4591ece713bf4e5085c98b7108dc740f47d03a92`，M1/M2 起点为 `feat/video-discovery-v01` 的 `4b6932d7cc5494f5feb6b0c36569e91efc0a3d23`，本轮先合并归档 M1/M2 为 `cab9b348f91d3b562a9d5cc2aabe13b278be60ac`，再增量实现 M3。
+状态为 **M4 IN PROGRESS / MAC MINI DEPLOYMENT**。M0～M3 已完成对应工程范围，M3 已于本轮归档为 `7d8f25ae4019a49de95961b7ba62d0d3790e86f6`。M4 目标经用户调整为 Mac mini M4，Ubuntu 暂不部署。更新日期为 2026-11-17。M0 代码基线为 `4591ece713bf4e5085c98b7108dc740f47d03a92`，M1/M2 起点为 `feat/video-discovery-v01` 的 `4b6932d7cc5494f5feb6b0c36569e91efc0a3d23`，本轮先合并归档 M1/M2 为 `cab9b348f91d3b562a9d5cc2aabe13b278be60ac`，再增量实现 M3。
 
 ## 1. 计划来源与当前能力
 
 用户已确认没有单独的视频模块 V0.1 开发计划。本稿以本次六项功能要求、现有 `I03_DELIVERY_PLAN.md` V0.1 的纵向切片交付原则，以及 [M0 工程审查](VIDEO_DISCOVERY_INTEGRATION_AUDIT.md) 为依据。工程总计划仍保留早期未实施状态，M0 基线已具备三种图片业务、FastAPI、SQLite V14 和 Pilot/Ubuntu 部署准备文件，M1 已将源码迁移上限升级至 V15。
 
-P01 已证明一次固定参数关键词请求能返回 19 条可解析视频元数据。P02 已证明 5 条详情抽样能与搜索结果对照。原链接播放和运营内容审核仍为 0/19 完成。M1 已实现视频 Provider、Service、Store、V15 迁移和独立凭证配置。M2 已接通搜索 HTTP API、独立页面和生产页面路由，M3 已完成共享收藏 HTTP/UI、取消、隐藏与状态重读恢复。Ubuntu 新版本运行仍留待 M4。
+P01 已证明一次固定参数关键词请求能返回 19 条可解析视频元数据。P02 已证明 5 条详情抽样能与搜索结果对照。原链接播放和运营内容审核仍为 0/19 完成。M1 已实现视频 Provider、Service、Store、V15 迁移和独立凭证配置。M2 已接通搜索 HTTP API、独立页面和生产页面路由，M3 已完成共享收藏 HTTP/UI、取消、隐藏与状态重读恢复。本轮 M4 在 Mac mini 实际部署；Ubuntu 新版本运行保留为后续事项。
 
 ## 2. V0.1 业务范围
 
@@ -136,17 +136,29 @@ M2 已通过生产构建页面在 Edge 实际运行 UI → HTTP API → Service 
 
 验收时收藏和取消均有真实 SQLite 持久记录，唯一性有效，零 provider 补请求。浏览器逐项完成搜索、展示、收藏、取消、标记与隐藏操作，失败操作有可理解反馈。
 
-### M4 回归、恢复验证与 Ubuntu 交付准备
+### M4 完整工程验收与 Mac mini 实际部署
 
-**交付目标**为可核验的版本、回归结果和服务器接入说明。
+**本轮已获授权**：完整回归、V15 混合数据备份恢复、构建已提交 HEAD 的 release，
+通过 `andy_server@192.168.112.37` 实际安装/启动/必要重启；不 Push，不操作 Ubuntu。
 
-1. 运行全部后端、前端、类型检查和生产构建，记录相对 M0 的变化以及已有 strict xfail。
-2. 在隔离临时目录建立含图片任务、版本/审核和视频收藏的数据，执行完整备份、verify、restore，对照表 inventory、收藏状态和图片文件身份。
-3. 用生产入口验证新页面刷新、Host/Origin/网段、转发头、未知路径和敏感路径。
-4. 在正式发布准备中解决 Ubuntu 文件未跟踪与源提交身份问题，确认新包包含新增源码、配置模板和构建产物。
-5. 补齐 Compose 下新库初始化、私有文件挂载、停本应用备份、隔离恢复、代码更新和 schema 配套回滚说明。
+1. 归档 M3，仅暂存已验收相关文件，保留无关未跟踪内容。
+2. 全量 pytest、Vitest、TypeScript、生产构建及视频核心测试，单列已有 strict xfail。
+3. 隔离 V15 库含图片任务、素材、版本/审核及收藏，完整 backup/verify/restore，比较所有表和文件。
+4. SSH 核实 Mac mini 当前 release、实际 runtime、服务/端口、依赖、LaunchAgent、代理和 TLS。
+5. 旧 8030 正承载图片业务，使用自定义 V14 runtime 且有历史结果未知执行，本轮建立
+   `~/apps/aigc-workbench-video-pilot` 独立实例，loopback 8031，独立 Label 和空 V15 库。
+   旧实例、8444、系统代理、网络和防火墙不变，不复制开发库。
+6. 私有视频 Key 独立配置；先验证未加载 Key 的离线收藏查询和明确搜索失败，再启用视频搜索。
+   图片真实 AI 保持关闭。用户本轮授权从本地私有 `.env.local` 安全传输视频 Key。
+7. 成功部署与有效 Key 配置后，仅执行一次 `foam cannon` / US / this-week 真实 TT-17 请求，
+   无重试/翻页。记录 HTTP、条数、供应商本次 credits，真实浏览器收藏/取消/隐藏/刷新/重启证据。
+   原链接访问受限、网络或凭证失败按实际记 PARTIAL，不用 Mock 代替。
+8. 启停本实例验证持久化，校验服务器备份和隔离恢复；保留可操作恢复路径。
 
-本轮授权范围为 M1/M2 本地归档与 M3 收藏闭环、测试和文档。M4 将现场部署作为后续独立执行事项，届时按实际部署授权执行镜像构建、初始化、启动及重启恢复验证。真实搜索/API 业务验收与离线工程结果分别记录。
+M4 只定点扩展 `pilotctl --label` 以隔离服务，增加混合恢复测试和部署控制测试。
+为记录单次真实调用消耗，HTTP 搜索响应增加可空 `provider_usage` 数值白名单
+（`credits_charged` / `credits_remaining`，来源是已观察 P01 字段）；不透传原始响应或 Key，
+不增加付费请求、不改变前端搜索触发规则。实际 release 和验收终态在 M4 进展记录中填写。
 
 ## 5. 预计最小实施文件清单
 
@@ -182,9 +194,9 @@ M2 已通过生产构建页面在 Edge 实际运行 UI → HTTP API → Service 
 | `backend/tests/test_credentials.py` | M1 | 既有测试原样执行，视频专项凭证验证集中于 test_video_discovery.py |
 | `backend/tests/test_deployment.py` | M1/M4 | 既有部署测试原样执行，新配置组合由 M1 专项测试覆盖 |
 | `backend/tests/test_pilot.py` | M2/M4 | 页面/网络边界回归，沿用隔离恢复 fixture |
-| `deploy/ubuntu/compose.yaml` | M4 | 独立视频凭证的只读挂载 |
-| `deploy/ubuntu/pilot.example.json` | M4 | 默认关闭的视频配置与容器私有文件路径 |
-| `deploy/ubuntu/README.md` | M4 | Ubuntu 初始化、配置、备份恢复与验证步骤 |
+| `deploy/ubuntu/compose.yaml` | 后续 Ubuntu | 独立视频凭证的只读挂载 |
+| `deploy/ubuntu/pilot.example.json` | 后续 Ubuntu | 默认关闭的视频配置与容器私有文件路径 |
+| `deploy/ubuntu/README.md` | 后续 Ubuntu | Ubuntu 初始化、配置、备份恢复与验证步骤 |
 | `.env.example` | M1 | 新的无值环境配置示例 |
 | `README.md` | M4 | 视频模块开发/测试入口与 Ubuntu 说明链接 |
 
@@ -192,11 +204,11 @@ M2 已定点调整 `frontend/src/styles/shell.css` 的 600px 断点，使顶栏�
 
 本方案可通过这些接入文件独立完成。Quick-A、Quick-B、Listing 的页面、Domain、上下文、生成、审核及现有 Task/Asset/Slot 表继续使用各自当前职责。
 
-## 6. Ubuntu 接入与验收条件
+## 6. Ubuntu 接入与验收条件（后续事项，本轮不操作）
 
 M0 的 2026-11-17 现场快照确认目标为 `xliadmin@192.168.112.161`，Ubuntu 26.04.1 LTS、UID/GID 1000、Docker/Compose 可用，安装根为 `/home/xliadmin/apps/aigc-workbench`。当时 8030 无监听，Nginx 8080 已有服务，安装目录只有旧 release，尚缺 Workbench 镜像和业务数据库。M1 未连接或更改服务器，该快照仍标记为 M0 证据。
 
-部署准备依照以下顺序收束。
+以下保留原 Ubuntu 研究与准备顺序，不作为本轮 Mac mini 操作方案。
 
 1. 选择包含视频改动和 Ubuntu 文件的可追溯提交，核对源包、manifest 和镜像身份。现存 `bfc47b51...` release 的 66 个文件哈希已核验。新版本需独立打包验证。
 2. 核对配置中的 LAN bind、Host、网段、客户端来源和 8030 端口占用，沿用应用同源访问方案。

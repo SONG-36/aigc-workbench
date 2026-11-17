@@ -1,5 +1,47 @@
 # Quick-A Pilot 部署与运行
 
+## M4 视频版 Mac mini 独立实例（2026-11-17）
+
+本次视频版复用下述 release/venv/current/shared 机制，目标为同一 Mac mini，根目录为
+`/Users/andy_server/apps/aigc-workbench-video-pilot`，Label 为
+`com.song36.aigc-workbench-video-pilot`，绑定 `127.0.0.1:8031`。
+旧 8030 实例实际使用 `shared/runtime-quick-a-20261113`、V14 和真实图片 AI，存在历史
+`OUTCOME_UNKNOWN`，本次保持其运行、配置和数据。8444 legacy 服务不变。以下旧 8030
+说明是早期部署记录，不能作为当前旧实例的配置快照。
+
+新实例从空 V15 库初始化，不复制 MacBook 开发库或旧实例图片库。配置
+`enable_real_ai=false`、`enable_video_search=true`，独立视频凭证由服务端
+`shared/video-provider.env` 读取（owner 为运行用户、0600，只含
+`SCRAPECREATORS_API_KEY=...`）。禁止把此文件放入 release、Git 或日志。
+无 Key 时收藏查询仍可运行，搜索明确返回 503。具体现场结果见视频实施计划的 M4 记录。
+
+从实例根目录操作，每条命令都必须带独立 root 和 label：
+
+```bash
+current/backend/.venv/bin/python current/deploy/pilotctl.py \
+  --root "$PWD" --label com.song36.aigc-workbench-video-pilot status
+current/backend/.venv/bin/python current/deploy/pilotctl.py \
+  --root "$PWD" --label com.song36.aigc-workbench-video-pilot restart
+```
+
+安装/激活仍需精确 SHA。`--label` 缺省行为保留旧 Pilot，不能在新实例省略它。
+备份前仅停止本实例，再以同一 root/label 执行 `backup NEW_NAME`。
+`pilotctl backup` 适用于本实例标准的 `shared/runtime/f01`；旧 8030 的自定义 runtime
+必须先核对私有配置，再用 `pilot_backup` 显式路径，不能直接套默认路径。
+恢复只写全新的隔离目录，完成 verify、表 inventory 和图片/收藏检查后，才考虑配置切换；
+不覆盖运行数据库。Key 独立于 runtime 备份，需要另行私密配置。
+
+MacBook 访问（仅本机监听，无需开放 LAN/防火墙）：
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18031:127.0.0.1:8031 andy_server@192.168.112.37
+```
+
+浏览器访问 `http://127.0.0.1:18031` 和 `/video-discovery`。LaunchAgent 使用该用户
+GUI 会话；本轮不承诺退出登录或断电后的无人值守启动。Ubuntu 配置保留为后续工作。
+
+## 早期 P2-B2 部署记录
+
 本轮 P2-B2 部署采用 **真实 AI 关闭、无 API Key、全新独立数据库**。不迁移开发数据库、商业素材、历史 Evidence 或测试候选，不向运营宣布正式上线。
 源代码版本与生产文件 SHA-256 以每个 release 的 `release.json` 为准，现场验收记录另存服务器 `shared/deployment-record.json`。
 

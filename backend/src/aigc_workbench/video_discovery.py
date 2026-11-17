@@ -73,6 +73,8 @@ class VideoDiscoveryService:
             "query": query.strip(), "region": "US", "date_posted": "this-week",
             "observed_at": result.observed_at,
             "skipped_count": result.skipped_count, "duplicate_count": result.duplicate_count,
+            "provider_usage": {"credits_charged": result.credits_charged,
+                               "credits_remaining": result.credits_remaining},
         }
 
     def list_favorites(self) -> list[dict]:

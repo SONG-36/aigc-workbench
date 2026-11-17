@@ -47,6 +47,11 @@ class VideoResponse(BaseModel):
         return str(value) if value is not None and value > 2**53 - 1 else value
 
 
+class ProviderUsage(BaseModel):
+    credits_charged: int | None = None
+    credits_remaining: int | None = None
+
+
 class SearchResponse(BaseModel):
     items: list[VideoResponse]
     query: str
@@ -55,6 +60,7 @@ class SearchResponse(BaseModel):
     observed_at: str
     skipped_count: int
     duplicate_count: int
+    provider_usage: ProviderUsage
 
 
 def video_service(request: Request) -> VideoDiscoveryService:
