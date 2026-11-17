@@ -34,7 +34,7 @@ current/backend/.venv/bin/python current/deploy/pilotctl.py \
 MacBook 访问（仅本机监听，无需开放 LAN/防火墙）：
 
 ```bash
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18031:127.0.0.1:8031 andy_server@192.168.112.37
+ssh -F /dev/null -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18031:127.0.0.1:8031 andy_server@192.168.112.37
 ```
 
 浏览器访问 `http://127.0.0.1:18031` 和 `/video-discovery`。LaunchAgent 使用该用户

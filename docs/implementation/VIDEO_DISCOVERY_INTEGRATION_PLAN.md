@@ -1,12 +1,12 @@
 # TikTok 视频素材模块 V0.1 实施计划
 
-状态为 **M4 IN PROGRESS / MAC MINI DEPLOYMENT**。M0～M3 已完成对应工程范围，M3 已于本轮归档为 `7d8f25ae4019a49de95961b7ba62d0d3790e86f6`。M4 目标经用户调整为 Mac mini M4，Ubuntu 暂不部署。更新日期为 2026-11-17。M0 代码基线为 `4591ece713bf4e5085c98b7108dc740f47d03a92`，M1/M2 起点为 `feat/video-discovery-v01` 的 `4b6932d7cc5494f5feb6b0c36569e91efc0a3d23`，本轮先合并归档 M1/M2 为 `cab9b348f91d3b562a9d5cc2aabe13b278be60ac`，再增量实现 M3。
+状态为 **M4 PASS / MAC MINI DEPLOYED / REAL BUSINESS LOOP VERIFIED**。M0～M3 已完成，M4 已于 2026-11-17 在 Mac mini 实际部署并完成一次真实搜索与收藏闭环。Ubuntu 保留为后续事项，本轮未连接或修改。M0 基线为 `4591ece713bf4e5085c98b7108dc740f47d03a92`；M0 文档提交 `4b6932d7cc5494f5feb6b0c36569e91efc0a3d23`；M1/M2 合并提交 `cab9b348f91d3b562a9d5cc2aabe13b278be60ac`；M3 提交 `7d8f25ae4019a49de95961b7ba62d0d3790e86f6`。实际运行 Release 为 `930e17acddea187a1eb26d3c0ba46e6fe63dd23e`。后续验收文档更新不改变该 Release 的源身份。
 
 ## 1. 计划来源与当前能力
 
 用户已确认没有单独的视频模块 V0.1 开发计划。本稿以本次六项功能要求、现有 `I03_DELIVERY_PLAN.md` V0.1 的纵向切片交付原则，以及 [M0 工程审查](VIDEO_DISCOVERY_INTEGRATION_AUDIT.md) 为依据。工程总计划仍保留早期未实施状态，M0 基线已具备三种图片业务、FastAPI、SQLite V14 和 Pilot/Ubuntu 部署准备文件，M1 已将源码迁移上限升级至 V15。
 
-P01 已证明一次固定参数关键词请求能返回 19 条可解析视频元数据。P02 已证明 5 条详情抽样能与搜索结果对照。原链接播放和运营内容审核仍为 0/19 完成。M1 已实现视频 Provider、Service、Store、V15 迁移和独立凭证配置。M2 已接通搜索 HTTP API、独立页面和生产页面路由，M3 已完成共享收藏 HTTP/UI、取消、隐藏与状态重读恢复。本轮 M4 在 Mac mini 实际部署；Ubuntu 新版本运行保留为后续事项。
+P01 已证明一次固定参数关键词请求能返回 19 条可解析视频元数据。P02 已证明 5 条详情抽样能与搜索结果对照。P01/P02 当时的原链接播放和运营内容审核为 0/19；本轮 M4 已打开并播放其中同一 video_id 的真实原视频，仍不代表其余视频已经内容审核。M1 已实现视频 Provider、Service、Store、V15 迁移和独立凭证配置。M2 已接通搜索 HTTP API、独立页面和生产页面路由，M3 已完成共享收藏 HTTP/UI、取消、隐藏与状态重读恢复。本轮 M4 在 Mac mini 实际部署；Ubuntu 新版本运行保留为后续事项。
 
 ## 2. V0.1 业务范围
 
@@ -85,13 +85,13 @@ M3 采用 PUT/DELETE 的幂等语义。未知 video_id 收藏返回明确拒绝�
 
 迁移复用现有初始化事务，当前版本上限为 V15。M1 增加 V14 升级与失败回滚测试，既有历史版本升级回归继续执行。写入按 UTC observed_at 比较，较早观测的迟到写入不会覆盖较新元数据。M1 保留全部归一化条目和收藏元数据，采用显式取消收藏，尚无自动缓存清理任务。
 
-现有全 runtime 备份和通用表 inventory 可覆盖新表，M4 通过带视频数据的备份恢复测试验证。是否需要额外的视频语义 inventory，由实际测试暴露的缺口决定。
+现有全 runtime 备份和通用表 inventory 可覆盖新表，M4 已通过带图片与视频数据的隔离备份恢复测试，并完成服务器真实收藏备份恢复。是否需要额外的视频语义 inventory，由实际测试暴露的缺口决定。
 
 ### 3.4 配置、请求与错误恢复
 
 - 新增独立视频启用开关，默认关闭，和视频凭证私有路径。现有图片 AI 开关按当前调用者契约运行。
 - 新增 `load_video_discovery_credentials()` 读取 `SCRAPECREATORS_API_KEY`，与图片入口共用私有文件安全读取逻辑。视频文件只允许该供应商 Key 和注释，沿用 UID、0600、常规小文件、禁止符号链接校验。文件读取结果不写回进程环境。
-- M1 已接入 Settings 的 `enable_video_search` / `video_discovery_key_file` 和同名 Pilot JSON 字段。环境变量为 `AIGC_ENABLE_VIDEO_SEARCH` / `AIGC_VIDEO_DISCOVERY_KEY_FILE`，默认关闭搜索。视频进程 Key 优先，否则读取独立文件，缺省路径为 `backend/.env.video-discovery.local`。Ubuntu 挂载留待 M4。仅搜索读取 Key，收藏方法可在关闭搜索或缺少 Key 时运行。
+- M1 已接入 Settings 的 `enable_video_search` / `video_discovery_key_file` 和同名 Pilot JSON 字段。环境变量为 `AIGC_ENABLE_VIDEO_SEARCH` / `AIGC_VIDEO_DISCOVERY_KEY_FILE`，默认关闭搜索。视频进程 Key 优先，否则读取独立文件，缺省路径为 `backend/.env.video-discovery.local`。Mac mini 已使用独立私有文件；Ubuntu 挂载留待后续。仅搜索读取 Key，收藏方法可在关闭搜索或缺少 Key 时运行。
 - M1 使用 Python 标准库 HTTP transport，固定 TT-17 endpoint、90 秒 socket 超时和 8 MiB 响应体上限。只请求一页，拒绝重定向，处理 HTTP 错误、非 JSON、截断响应和 provider success=false，异常正文与凭证不进入服务错误。
 - 搜索由表单提交触发，提交期间阻止同一页面重复发送。前端页面挂载、StrictMode、隐藏切换、收藏列表刷新均使用本地/数据库操作。
 - 供应商请求采用零自动重试、零自动换区和零自动分页，超时或连接中断显示结果与消耗未确认。用户发起的新搜索是新的显式动作。
@@ -138,7 +138,7 @@ M2 已通过生产构建页面在 Edge 实际运行 UI → HTTP API → Service 
 
 ### M4 完整工程验收与 Mac mini 实际部署
 
-**本轮已获授权**：完整回归、V15 混合数据备份恢复、构建已提交 HEAD 的 release，
+**当前状态为已完成，详细证据见第 8 节 M4 记录。** 本轮已获授权范围包括完整回归、V15 混合数据备份恢复、构建已提交 HEAD 的 release，
 通过 `andy_server@192.168.112.37` 实际安装/启动/必要重启；不 Push，不操作 Ubuntu。
 
 1. 归档 M3，仅暂存已验收相关文件，保留无关未跟踪内容。
@@ -158,7 +158,7 @@ M2 已通过生产构建页面在 Edge 实际运行 UI → HTTP API → Service 
 M4 只定点扩展 `pilotctl --label` 以隔离服务，增加混合恢复测试和部署控制测试。
 为记录单次真实调用消耗，HTTP 搜索响应增加可空 `provider_usage` 数值白名单
 （`credits_charged` / `credits_remaining`，来源是已观察 P01 字段）；不透传原始响应或 Key，
-不增加付费请求、不改变前端搜索触发规则。实际 release 和验收终态在 M4 进展记录中填写。
+不增加付费请求、不改变前端搜索触发规则。实际 release 和 PASS 验收终态见 M4 进展记录。
 
 ## 5. 预计最小实施文件清单
 
@@ -172,9 +172,10 @@ M4 只定点扩展 `pilotctl --label` 以隔离服务，增加混合恢复测试
 | `backend/src/aigc_workbench/video_discovery_provider.py` | M1～M2 | 固定 TT-17 transport、响应解析和供应商错误 |
 | `backend/src/aigc_workbench/video_discovery_store.py` | M1～M3 | 使用现有连接边界的独立视频/收藏查询与写入 |
 | `backend/src/aigc_workbench/video_discovery_api.py` | M2～M3 | 请求响应校验与四个接口 |
-| `backend/tests/test_video_discovery.py` | M1～M4 | M1 Provider、Store、组合配置、幂等/并发和迁移测试，API 与完整恢复测试后续补齐 |
+| `backend/tests/test_video_discovery.py` | M1～M4 | Provider、Store、组合配置、幂等/并发和迁移；API 与恢复分别由以下专项文件验证 |
 | `backend/tests/fixtures/tt17_p01.sanitized.json` | M1 | P01 真实响应的字段白名单投影，供离线测试使用 |
-| `backend/tests/test_video_discovery_api.py` | M2 | 搜索 API、字段对照、错误映射、生产路由与 V10→V15 升级/回滚 |
+| `backend/tests/test_video_discovery_api.py` | M2～M4 | 搜索/收藏 API、字段对照、错误映射、生产路由、V10→V15 升级/回滚及数值 credits 白名单 |
+| `backend/tests/test_video_discovery_backup.py` | M4 | V15 图片任务、素材、版本/审核/交付与视频收藏的完整备份恢复 |
 | `backend/tests/run_video_discovery_test_server.py` | M2 | 仓库外 TEST_ONLY runtime 的历史数据浏览器验收服务，固定注入 Transport |
 | `frontend/src/pages/VideoDiscovery.tsx` | M2～M3 | 搜索与收藏视图、卡片、过滤和状态同步 |
 | `frontend/src/api/videoDiscovery.ts` | M2～M3 | 视频响应类型/解码、复用 request helper、四个 API 调用 |
@@ -192,13 +193,14 @@ M4 只定点扩展 `pilotctl --label` 以隔离服务，增加混合恢复测试
 | `backend/src/aigc_workbench/pilot_http.py` | M2 | 新页面显式生产路由 |
 | `frontend/src/App.tsx` | M2 | 顶层导航与 Route |
 | `backend/tests/test_credentials.py` | M1 | 既有测试原样执行，视频专项凭证验证集中于 test_video_discovery.py |
-| `backend/tests/test_deployment.py` | M1/M4 | 既有部署测试原样执行，新配置组合由 M1 专项测试覆盖 |
+| `backend/tests/test_deployment.py` | M1/M4 | 既有部署回归，新增独立 Label、默认 Label 兼容与只控制选定实例的验证 |
+| `deploy/pilotctl.py`、`deploy/README.md` | M4 | 可选独立 Label、Mac mini 实例边界、私有配置和操作命令 |
 | `backend/tests/test_pilot.py` | M2/M4 | 页面/网络边界回归，沿用隔离恢复 fixture |
 | `deploy/ubuntu/compose.yaml` | 后续 Ubuntu | 独立视频凭证的只读挂载 |
 | `deploy/ubuntu/pilot.example.json` | 后续 Ubuntu | 默认关闭的视频配置与容器私有文件路径 |
 | `deploy/ubuntu/README.md` | 后续 Ubuntu | Ubuntu 初始化、配置、备份恢复与验证步骤 |
 | `.env.example` | M1 | 新的无值环境配置示例 |
-| `README.md` | M4 | 视频模块开发/测试入口与 Ubuntu 说明链接 |
+| `README.md` | 后续文档整理 | 入口说明可后续补充；本轮实际部署与访问步骤集中在 deploy/README.md 和本计划 |
 
 M2 已定点调整 `frontend/src/styles/shell.css` 的 600px 断点，使顶栏导航换行。`pilot_backup.py`、`deploy/build_release.py`、`deploy/ubuntu/Dockerfile`、前后端依赖文件根据实际测试/构建缺口决定是否修改。现有递归源码打包、SQLite 全库备份和标准库 transport 已覆盖基本需要。
 
@@ -226,16 +228,19 @@ M0 的 2026-11-17 现场快照确认目标为 `xliadmin@192.168.112.161`，Ubunt
 | 视频模块后端基础 | Provider/Store/Service、迁移、并发、凭证组合 | M1 已实现并完成离线验证 |
 | 视频搜索 API/UI | 页面调用、HTTP 错误映射、迟到响应和生产路由 | M2 已验证 |
 | 收藏 API/UI | 收藏、取消、隐藏、跨视图同步及结果未知恢复 | M3 已验证 |
-| 实际产品路径 | 浏览器六项功能、刷新与服务重启、窄屏 | M2～M4 待验证 |
-| 数据恢复 | 含新收藏的完整备份与隔离恢复 | M4 待验证 |
-| Ubuntu 运行 | 新 release/镜像/初始化/启动/容器内连通性 | 现场基础条件已核查，应用运行待验证 |
-| 真实数据与业务 | 明确预算下的搜索、人工观看和素材价值判断 | P01/P02 有历史接口证据，人工内容审核待完成 |
+| 实际产品路径 | 浏览器六项功能、刷新与服务重启、窄屏 | M3 离线/窄屏已验证；M4 MacBook→Mac mini 真实闭环通过 |
+| 数据恢复 | 图片与收藏混合数据、服务器真实收藏的备份与隔离恢复 | M4 通过；逐表 inventory、图片字节、收藏 ID/时间一致 |
+| Mac mini 运行 | 已提交 Release、arm64 venv、LaunchAgent、HTTP/生产路由 | M4 实际运行通过，loopback 8031，SSH 本地转发 18031 |
+| Ubuntu 运行 | 新 release/镜像/初始化/启动/容器内连通性 | M0 基础条件快照保留，后续部署，本轮未操作 |
+| 真实数据与业务 | 明确预算下的搜索、原链接与收藏闭环 | M4 一次真实搜索 200/30 条/1 credit，原视频可播放；内容价值仍由运营判断 |
 
-共享收藏、精确 ID 去重、默认筛选、元数据更新和收藏时间规则已确认。默认隐藏状态及搜索输入跨刷新保留属于后续页面选择。封面/时长与原链接的用户端显示效果需实际验证。真实 API 验证的调用次数、费用预算和异常停止条件应在执行前明确，历史 credits 不作为当前价格承诺。
+共享收藏、精确 ID 去重、默认筛选、元数据更新和收藏时间规则已确认。隐藏默认关闭，输入/结果不跨整页刷新保留，收藏从服务器恢复。M4 已验证真实封面、原链接与一次真实 API 调用的消耗；时长未接入。后续真实调用仍需明确次数、预算与异常停止条件，本轮一次消耗不作为未来价格承诺。
 
 每个阶段交付记录实际修改文件、完整调用路径、测试命令及真实结果、浏览器/运行证据、失败与未验证部分、Git 分支和 HEAD。工程实现、测试通过、供应商数据验证和运营接受各自记录。
 
 ## 8. 开发进展记录
+
+M0～M3 以下记录保留各阶段交付时的事实与待办；部署目标、提交状态及真实验收的最新结论以末尾 M4 记录为准。
 
 ### M0
 
@@ -407,3 +412,125 @@ M2 结束时下一阶段为 M3，后续已完成收藏 HTTP/UI、取消、隐藏
 **未完成事项与 Git**方面，M4 的完整视频收藏备份恢复、Ubuntu 新版本交付、真实供应商认证、真实 CDN 成功加载及运营视频质量验收仍待后续任务。本轮没有操作 Ubuntu 或执行真实付费 API。M3 完成后保留为未暂存、未提交的增量修改，HEAD 为本轮已授权的 M1/M2 合并提交 cab9b34，分支无 upstream，未 Push。原有 `.obsidian/`、`1/`、`deploy/ubuntu/`、`logo.jpg` 保留，终态核对确认真实开发库内容哈希与本轮开始时一致，schema 仍为 V10。原有 `.obsidian/workspace.json` 哈希在审查期间变化，来源尚未核实，该文件不在工具写入范围，已原样保留。
 
 建议 M3 本地 commit message 为 `feat(video): complete shared favorites workflow`，范围限定上述 10 个 M3 文件。M1/M2 已完成归档，无需重复暂存。
+
+
+### M4 — 2026-11-17：Mac mini 实际部署与完整验收
+
+**最终状态：PASS。** 服务已在 Mac mini 实际运行，MacBook 浏览器完成真实搜索、打开播放、共享收藏、隐藏、取消、刷新和应用重启恢复。此次没有操作 Ubuntu，也没有 Push。
+
+#### 业务能力与交付范围
+
+运营可从独立“视频素材”入口输入关键词，得到 TikTok 链接与元数据并加入公司内部参考库。收藏身份仍为字符串 video_id，收藏不等于拍摄完成，不进行脚本相似性判断。首版不保存 MP4；本轮没有调用真实图片模型。图片服务开关关闭与视频搜索启用已在服务器同时生效。
+
+本轮先检查分支 `feat/video-discovery-v01`、HEAD 和 M3 文件，按精确 10 文件清单完成要求的提交 `7d8f25a feat(video): complete shared favorites workflow`，没有使用 `git add .`。M4 为独立实例补充部署控制和验收证据，提交 `930e17a chore(video): prepare isolated Mac mini release and recovery checks`，共 9 文件：
+
+- `deploy/pilotctl.py`：新增可选 `--label`，旧默认 Label 不变，独立实例的 activate/start/stop/restart/status/backup 只控制所选服务；不覆盖不同内容的既有 plist。
+- `backend/tests/test_deployment.py`：3 个用例覆盖独立/默认 Label、路径隔离与重启目标。
+- `backend/tests/test_video_discovery_backup.py`：1 个完整 V15 混合恢复用例，复用既有图片 fixture，不修改图片业务代码。
+- `backend/src/aigc_workbench/video_discovery_provider.py`、`video_discovery.py`、`video_discovery_api.py`：从已知历史响应白名单提取可空 credits 数值，搜索响应增加 `provider_usage`；不增加供应商请求或原始响应持久化。
+- `backend/tests/test_video_discovery_api.py`：4 个 credits 缺失/无效/0 值及敏感额外字段不透传用例。
+- `deploy/README.md`、本实施计划：独立 Mac mini 运行、访问、恢复边界与验收记录。
+
+#### 服务器事实、实例选择与运行方式
+
+| 项目 | 本轮实际观察 |
+|---|---|
+| 目标 | `andy_server@192.168.112.37`，macOS 26.4.1 / Apple M4 / arm64 |
+| 依赖 | Homebrew Python 3.12.13；Node 26.4.0。新建 release 专属 venv，服务器下载 16 个锁定依赖 wheels，使用 `--no-index --find-links` 安装，pip check 通过 |
+| 原 8030 | `~/apps/aigc-workbench-pilot/current` → `4591ece713bf4e5085c98b7108dc740f47d03a92`，65 个 manifest 文件哈希匹配；PID 23597，LAN 192.168.112.37:8030 |
+| 原实际数据 | `shared/runtime-quick-a-20261113/f01`，V14，14 任务、46 素材、40 图位、16 图片版本；20 model runs/17 dispatches 中各有 1 条历史 OUTCOME_UNKNOWN。另有旧标准 runtime V10，不能混淆为活动数据库 |
+| 选择 | 原实例启用真实图片 AI 且承载现有业务，本轮独立安装，不停止、迁移或切换原实例，不复制任何 MacBook 开发数据库 |
+| 新实例根 | `/Users/andy_server/apps/aigc-workbench-video-pilot` |
+| 实际 Release | `releases/930e17acddea187a1eb26d3c0ba46e6fe63dd23e`，current 指向该目录；构建时 tracked worktree 干净，源取该提交 HEAD |
+| 包身份 | SHA-256 `4684387e206fa3e2ff99db8b1a9ed5f4eb2c281f3e23cb122c6f8ffc9ca57b8b`；326369 bytes，69 个 manifest 文件，传输/安装/运行后逐文件哈希一致 |
+| 数据与配置 | `shared/runtime/f01/workbench.sqlite3`、`shared/pilot.json` 独立于 release；新空库显式初始化为 V15，最终 30 条元数据、0 条收藏（已按验收取消），图片任务为 0 |
+| 受控启动 | `~/Library/LaunchAgents/com.song36.aigc-workbench-video-pilot.plist`，Label 同名；RunAtLoad/KeepAlive，仅 GUI 用户会话。末次核验 running，PID 43646，健康检查 200 |
+| 端口 | 新实例仅监听 `127.0.0.1:8031`；8444 legacy 原 PID 4118/4119 保留，8030 原 PID 保留；未修改防火墙、LAN bind 或其他服务 |
+| 日志/空间 | 新实例 `shared/logs/stdout.log`、`stderr.log`；剩余磁盘约 72.2 GiB；保留所有既有 releases/backups/业务文件 |
+| 网络与代理 | 直接 TLSv1.3 成功；系统既有 HTTP/HTTPS/SOCKS 代理为 127.0.0.1:7897。无 Key 的供应商根路径通过系统代理及直连均返回 404，证明 TLS/HTTP 连通，不是 TT-17 付费调用。未调整系统代理 |
+
+旧实例的 release/current、配置与 LaunchAgent 内容哈希均与部署前一致。另通过只读 inventory 校验其真实 46 个素材、21 个 snapshot、20 个 model run 和 16 个图片版本，数据库 integrity ok、无外键错误。没有复制旧业务库到新运行实例。
+
+MacBook 已实际通过 SSH 本地转发访问 `http://127.0.0.1:18031`。本机 SSH 配置含额外 RemoteForward，验收隧道已改为忽略该配置，只转发本次所需端口，不改写 SSH 文件或代理。可用命令为：
+
+```bash
+ssh -F /dev/null -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
+  -L 127.0.0.1:18031:127.0.0.1:8031 andy_server@192.168.112.37
+```
+
+隧道运行时访问首页或 `/video-discovery`；18031 已被现有验收隧道占用时复用它，不重复启动。关闭隧道不停止 Mac mini LaunchAgent。日常状态与重启：
+
+```bash
+VIDEO_ROOT=/Users/andy_server/apps/aigc-workbench-video-pilot
+"$VIDEO_ROOT/current/backend/.venv/bin/python" "$VIDEO_ROOT/current/deploy/pilotctl.py" \
+  --root "$VIDEO_ROOT" --label com.song36.aigc-workbench-video-pilot status
+"$VIDEO_ROOT/current/backend/.venv/bin/python" "$VIDEO_ROOT/current/deploy/pilotctl.py" \
+  --root "$VIDEO_ROOT" --label com.song36.aigc-workbench-video-pilot restart
+```
+
+#### 私有配置与真实调用
+
+用户明确授权从本地 `backend/.env.local` 复制视频 Key。只提取 `SCRAPECREATORS_API_KEY`，以 SSH stdin 传入新实例 `shared/video-provider.env`，owner andy_server / 0600；不复制图片 Key、开发库或其他 env 内容，不使用历史聊天 Key。服务复用现有 owner-only 凭证读取，私有 JSON 指向此路径，`enable_real_ai=false`、`enable_video_search=true`。发布包及服务器 stdout/stderr 经实际 Key 内容比对无命中，Key 未输出到工具结果或 Git。
+
+首次启动先指向不存在的独立 Key 文件，实际 GET 收藏返回 200/[]，POST 搜索返回 503/VIDEO_KEY_MISSING，未触达 Provider。之后仅停止/启动本视频实例加载私有路径，再由浏览器明确点击一次真实搜索。没有自动搜索、重试、翻页或切换地区。
+
+| 真实验收项 | 证据与结果 |
+|---|---|
+| 请求 | MacBook Edge → SSH → Mac mini HTTP API → Service → 真实 TT-17 → Store → 页面；2026-11-17 15:40:48 北京时间，关键词 `foam cannon`，固定 US / this-week / 单页 |
+| 响应 | HTTP 200，约 4.977 秒，30 条，跳过 0、重复 0。Provider 成功路径要求供应商 HTTP 200 且 success=true；实际 HTTP 响应与 credits 已由浏览器 Network 记录 |
+| 消耗 | 同一次响应 `credits_charged=1`、`credits_remaining=23603`；未为核对余额额外搜索，不推测现金费用 |
+| 字段对照 | 首条 `7708541981353348383` / @mariaswash，发布时间 UTC 2026-11-16T00:30:00+00:00（页面 11/16 08:30）；播放 2251、点赞 120、评论 22；采集 UTC 2026-11-17T07:40:53.489105+00:00。与 P01 同 ID 的 1612/83/16 对照，当前显示本次真实更新值 |
+| 0 值/封面 | 当前 1 条点赞 0、11 条评论 0 正常显示；首屏真实 CDN 封面成功显示。收藏库没有持久封面，使用“暂无封面”占位仍可操作 |
+| 原链接 | 点击首条 `https://www.tiktok.com/@mariaswash/video/7708541981353348383`，MacBook Edge 成功打开并看到泡沫壶视频播放，不是仅验证 href |
+| 收藏与隐藏 | 收藏后标记与收藏库为 1；开启隐藏由 30/30 变为 29/30；收藏库取消后结果恢复 30/30、标记未收藏，没有补发搜索 |
+| 刷新/重启 | 再收藏该真实视频作为恢复样本，整页刷新保留 1 条；备份/隔离恢复后重启本服务，HTTP 与浏览器收藏 ID/时间完全一致；最终取消并再次重启，页面仍为收藏 0、数据库元数据 30 |
+| 页面与路由 | 首页、Quick-A、Quick-B、Listing 新建页均经真实浏览器打开；`/video-discovery` 与 `?view=favorites` 直接访问/整页刷新 200，未知路径及敏感路径 404 |
+| 调用次数 | 服务器验收快照：POST search 503×1（无 Key，零外部调用）、200×1（本轮唯一真实请求）；PUT 200×2、DELETE 204×2，GET favorites 200×18。后续只读核验会增加 GET 计数，不增加搜索 |
+
+浏览器 HAR 只保留在本地被忽略的私有验收目录，未提交 Git；SHA-256 为 `292fab4633be1cc6accb7e756b28c34ba10cc96b5c7c77d640232c244389a02c`。里面包含本服务归一化响应和临时 CDN URL，不作为公开附件。服务端脱敏数值摘要为 `shared/m4-real-search-evidence.json`。
+
+#### 数据备份、恢复与原业务保护
+
+1. 本地 `test_v15_full_backup_restores_favorites_and_original_image_business` 使用隔离测试数据：1 图片任务、2 素材、5 snapshot、4 model run、1 图片版本、1 审核、1 交付、19 视频、1 收藏。完整 archive 共 17 文件；create/verify/restore 后所有表 rows/hash 相同、图片字节相同、收藏身份和时间相同；恢复库取消操作不改变源库。没有在真实开发库做破坏性测试。
+2. Mac mini 新实例首次启动前备份 `backups/m4-before-first-start-20261117`，已恢复到 `recovery-checks/m4-before-first-start-20261117`，V15 空库 inventory 一致。
+3. 真实搜索与再次收藏后，停止本视频服务，备份 `backups/m4-real-favorite-20261117` 并恢复到 `recovery-checks/m4-real-favorite-20261117`。包含 30 元数据、1 真实收藏；manifest SHA-256 `6b998b7f94143a0d93d39f4d2f91825ba90467e3ff90ed274b4e906335d69505`。逐文件/逐表 verify 与恢复 inventory 一致，恢复 Store 返回与备份前 HTTP 完全相同的收藏：video_id `7708541981353348383`、saved_at `2026-11-17T07:45:23.137371+00:00`。
+4. 新实例没有历史图片数据，因此服务器该备份中的图片记录为 0；图片与收藏混合恢复由第 1 项验证，旧服务器真实图片完整性由只读 inventory 独立验证。没有声称新实例包含旧图片任务或迁移了旧库。
+5. 本地真实 `.runtime/f01/workbench.sqlite3` 仍为 V10，前后 SHA-256 均为 `538628e8827b9c35dbf4e2cf58af6733713ea52d309c0a3997a25d40e6b2598c`。原 Mac mini V14 保留，不曾用开发数据库覆盖。
+
+可操作的恢复路径（在 Mac mini 执行，仅写新目录）：
+
+```bash
+VIDEO_ROOT=/Users/andy_server/apps/aigc-workbench-video-pilot
+"$VIDEO_ROOT/current/backend/.venv/bin/python" -m aigc_workbench.pilot_backup verify \
+  --archive "$VIDEO_ROOT/backups/m4-real-favorite-20261117"
+# 目标必须不存在；替换 NEW_UNIQUE_NAME。不要覆盖 shared/runtime 或已恢复目录。
+"$VIDEO_ROOT/current/backend/.venv/bin/python" -m aigc_workbench.pilot_backup restore \
+  --archive "$VIDEO_ROOT/backups/m4-real-favorite-20261117" \
+  --destination "$VIDEO_ROOT/recovery-checks/NEW_UNIQUE_NAME"
+```
+
+上述 archive 记录的是取消前的 1 条收藏，实际运行最终已取消为 0。备份保留配置和 release 元信息；私有视频 Key 位于 runtime 外，未纳入备份。正式切换到恢复库须先停止本实例、校验所选备份业务时间点，设置 data_dir/runtime_root/archived_runtime_root 为匹配路径，并使用支持 V15 的该 Release。只回退到不支持 V15 的旧代码不能当作数据回滚。已验证恢复路径不需要覆盖现有库。
+
+#### 完整工程回归与证据位置
+
+| 检查 | 本轮真实结果 |
+|---|---|
+| 后端全量 | `567 passed, 1 xfailed in 44.90s`；比已验收 M3 增加 8 个通过用例，0 新失败 |
+| 视频/恢复/部署核心 | 4 个专项测试文件，108 个通过用例 |
+| 前端全量 | 17 文件 / 126 passed，无新增失败 |
+| TypeScript | `npm run typecheck` exit 0 |
+| 生产构建 | 提交 HEAD 导出构建（内含 typecheck）exit 0；56 modules，CSS `index-61y9RnGz.css`、JS `index-DL_ubopm.js` |
+| 部署依赖 | arm64/Python 3.12 专属 venv、16 个锁定依赖，pip check exit 0 |
+| 既有 xfail | `test_quick_a_context_isolation.py::test_02_strict_no_sibling_requirement_metadata_read`，TaskService 读取整 Task 仍包含兄弟要求元数据，strict xfail 单列；不是 M4 新增失败 |
+| 原图片业务 | Quick-A/Quick-B/Listing 全套后端/前端回归通过；三种生产页面实际可打开；原真实图片数据完整，未执行付费图片生成 |
+
+后端命令在 backend 下执行：`env -u OPENAI_API_KEY -u DASHSCOPE_API_KEY -u SCRAPECREATORS_API_KEY PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src .venv/bin/python -m pytest -p no:cacheprovider --basetemp=独立目录 -ra`。
+前端命令为 `npm test -- --cache=false --configLoader runner --fsModuleCachePath 独立目录`、`npm run typecheck`；生产构建由 `deploy/build_release.py --output 独立文件` 从已提交 HEAD 执行。测试网络被 conftest 禁止，全部回归均离线；一次真实搜索仅发生在已部署应用的显式浏览器点击。
+
+本地持久证据为被 Git 忽略的 `.runtime/video-discovery-m4-20261117-930e17a/`（目录 0700、验收日志 0600），包含测试日志、构建/传输/运行摘要、HAR、`isolated-mixed-v15-backup/` 测试归档及证据 SHA 清单。服务器 `shared/m4-acceptance-record.json` 为最终 PASS 数值记录；`shared/m4-recovery-evidence.json`、`m4-restart-evidence.json`、`m4-original-image-integrity.json` 与 `m4-local-evidence/` 保留对应证据。来源临时目录为 `/var/folders/_x/33vhm5cj6nd59yc4fd45qvbm0000gn/T/video-discovery-m4-m_tj7q1e`，不把临时目录视为生产数据目录。
+
+#### 未完成事项与 Git 边界
+
+M4 要求的 Mac mini 实际部署与真实业务闭环已完成。Ubuntu Docker/Compose 文件、M0 研究成果及现有 Ubuntu 实例均未更改，后续部署另行执行。LaunchAgent 当前 GUI 会话运行与必要重启已验证，退出登录/断电重启后的无人值守运行未验收。本轮原链接只抽查 1 条；视频相关性、内容质量、其余原链接可播放性和后续 CDN 有效期仍需运营逐条判断。新实例没有迁入旧图片任务，原 8030 继续承载它们。
+
+分支仍为 `feat/video-discovery-v01`、无 upstream，origin 不变，未 Push。M3 与 M4 源码已经分别本地提交；本验收文档作为后续独立文档提交记录，运行 Release 保持 `930e17a`。原有 `.obsidian/`、`1/`、`deploy/ubuntu/`、`logo.jpg` 均保留，基线 15 个无关未跟踪文件无删除；其中 `.obsidian/workspace.json` 内容哈希在执行期间被外部更改，该文件不在工具写入或暂存范围，没有回退覆盖。
