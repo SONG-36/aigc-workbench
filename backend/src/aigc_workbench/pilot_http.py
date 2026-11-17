@@ -44,6 +44,7 @@ def attach_frontend(app, dist: Path):
     app.mount('/assets', StaticFiles(directory=dist / 'assets', follow_symlink=False), name='frontend-assets')
 
     @app.get('/', include_in_schema=False)
+    @app.get('/video-discovery', include_in_schema=False)
     @app.get('/workspace/{task_id}', include_in_schema=False)
     def frontend(task_id: str | None = None):
         if task_id is not None and task_id != 'new':

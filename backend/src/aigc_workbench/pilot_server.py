@@ -18,12 +18,19 @@ def settings_from_file(path):
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 16384:
             raise ValueError('Pilot config must be a private owner-only 0600 regular file.')
         config = json.load(stream)
-    allowed = {'bind_host', 'port', 'hosts', 'networks', 'runtime_root', 'data_dir', 'archived_runtime_root', 'frontend_dist', 'key_file', 'enable_real_ai'}
+    allowed = {'bind_host', 'port', 'hosts', 'networks', 'runtime_root', 'data_dir', 'archived_runtime_root', 'frontend_dist', 'key_file', 'enable_real_ai',
+               'enable_video_search', 'video_discovery_key_file'}
     if set(config) - allowed or not config.get('bind_host') or type(config.get('port')) is not int:
         raise ValueError('Pilot config fields are invalid.')
     enabled = config.get('enable_real_ai', False)
     if type(enabled) is not bool:
         raise ValueError('enable_real_ai must be an explicit boolean.')
+    video_enabled = config.get('enable_video_search', False)
+    if type(video_enabled) is not bool:
+        raise ValueError('enable_video_search must be an explicit boolean.')
+    video_key_file = config.get('video_discovery_key_file')
+    if video_key_file is not None and (not isinstance(video_key_file, str) or not Path(video_key_file).is_absolute()):
+        raise ValueError('Video credential file must be an absolute server path.')
     for key in ('runtime_root', 'data_dir', 'frontend_dist') + (('key_file',) if enabled else ()):
         if not Path(config[key]).is_absolute():
             raise ValueError('Pilot paths must be explicit absolute server paths.')
@@ -42,6 +49,8 @@ def settings_from_file(path):
     os.environ['AIGC_ENABLE_C01_REAL'] = '1' if enabled else '0'
     settings = Settings(Path(config['data_dir']), allowed_origins=(), environment='pilot', enable_c01_testing=False,
         generation_max_workers=int(os.environ.get('AIGC_GENERATION_MAX_WORKERS', '3')),
+        enable_video_search=video_enabled,
+        video_discovery_key_file=Path(video_key_file) if video_key_file is not None else None,
         enable_c01_real=enabled, enable_workspace_generation=enabled, pilot_hosts=tuple(config['hosts']),
         pilot_networks=tuple(config['networks']), frontend_dist=Path(config['frontend_dist']),
         runtime_root=Path(config['runtime_root']), archived_runtime_root=Path(config['archived_runtime_root']) if config.get('archived_runtime_root') else None,

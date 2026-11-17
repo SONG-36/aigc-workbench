@@ -18,6 +18,10 @@ from .persistence import SQLiteTaskStore
 from .generation_application import GenerationApplication
 from .c01_context import C01Error
 from .pilot_http import pilot_boundary, peer_allowed, attach_frontend
+from .video_discovery import VideoDiscoveryService
+from .video_discovery_provider import ScrapeCreatorsTT17Provider
+from .video_discovery_store import VideoDiscoveryStore
+from .video_discovery_api import router as video_discovery_router
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +32,8 @@ def error(status: int, code: str, message: str, **extra) -> JSONResponse:
     })
 
 
-def create_app(settings: Settings | None = None, *, generation_transport=None, understanding_transport=None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, generation_transport=None, understanding_transport=None,
+               video_discovery_transport=None) -> FastAPI:
     settings = settings or Settings.from_environment()
     pilot = settings.environment == "pilot"
     networks = pilot_boundary(settings) if pilot else ()
@@ -40,6 +45,8 @@ def create_app(settings: Settings | None = None, *, generation_transport=None, u
         store.initialize()
         files.initialize()
         app.state.task_service = TaskService(store, files)
+        app.state.video_discovery_service = VideoDiscoveryService(
+            settings, VideoDiscoveryStore(store), ScrapeCreatorsTT17Provider(video_discovery_transport))
         app.state.generation_service = GenerationApplication(settings, app.state.task_service, store,
                                                               transport=generation_transport, responses_transport=understanding_transport)
         app.state.generation_service.start()
@@ -113,6 +120,7 @@ def create_app(settings: Settings | None = None, *, generation_transport=None, u
         return error(500, "INTERNAL_ERROR", "服务发生错误，未确认保存成功，请查询任务后再操作。")
 
     app.include_router(router)
+    app.include_router(video_discovery_router)
     if pilot:
         attach_frontend(app, settings.frontend_dist)
     return app

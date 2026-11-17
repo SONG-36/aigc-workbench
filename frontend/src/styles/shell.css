@@ -53,3 +53,7 @@ footer { color: var(--color-text-support); font-size: 11px; text-align: center; 
   .studio-settings .input-content { display: block; }
   .mode-bar { flex-wrap: wrap; }
 }
+@media (max-width: 600px) {
+  .topbar { height: auto; min-height: 68px; flex-wrap: wrap; padding: 14px 16px; }
+  .topbar nav { width: 100%; flex-wrap: wrap; gap: 16px; }
+}

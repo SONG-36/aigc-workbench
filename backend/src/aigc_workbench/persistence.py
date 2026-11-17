@@ -184,6 +184,22 @@ V9_TABLES = (
 )
 
 
+V15_TABLES = (
+    """CREATE TABLE IF NOT EXISTS video_discovery_items (
+        video_id TEXT PRIMARY KEY NOT NULL CHECK(length(video_id) BETWEEN 1 AND 64 AND video_id NOT GLOB '*[^0-9]*'),
+        video_url TEXT NOT NULL, author_id TEXT, author_handle TEXT, published_at_utc TEXT,
+        play_count INTEGER CHECK(play_count >= 0), like_count INTEGER CHECK(like_count >= 0),
+        comment_count INTEGER CHECK(comment_count >= 0), title TEXT, video_region TEXT,
+        observed_at TEXT NOT NULL, query TEXT NOT NULL,
+        region TEXT NOT NULL CHECK(region = 'US'), date_posted TEXT NOT NULL CHECK(date_posted = 'this-week')
+    )""",
+    """CREATE TABLE IF NOT EXISTS video_discovery_favorites (
+        video_id TEXT PRIMARY KEY NOT NULL REFERENCES video_discovery_items(video_id),
+        saved_at TEXT NOT NULL
+    )""",
+)
+
+
 def requirement_from_row(row):
     return OverallRequirement(UUID(row["id"]), UUID(row["task_id"]), row["version"], row["text"],
                               datetime.fromisoformat(row["saved_at"]))
@@ -248,7 +264,7 @@ class SQLiteTaskStore:
             connection.execute("PRAGMA foreign_keys = OFF")
             connection.execute("BEGIN IMMEDIATE")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version not in {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}:
+            if version not in {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}:
                 raise RuntimeError(f"Unsupported database schema version: {version}")
             if version == 0:
                 connection.execute(V1_TASKS)
@@ -317,6 +333,11 @@ class SQLiteTaskStore:
             if version == 13:
                 self._upgrade_v14(connection)
                 connection.execute('PRAGMA user_version = 14')
+                version = 14
+            if version == 14:
+                for statement in V15_TABLES:
+                    connection.execute(statement)
+                connection.execute('PRAGMA user_version = 15')
             if connection.execute("PRAGMA foreign_key_check").fetchone():
                 raise RuntimeError("Database foreign-key validation failed")
 
