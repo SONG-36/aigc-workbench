@@ -1,5 +1,7 @@
 # TikTok 视频素材模块 V0.1 实施计划
 
+**M6 当前部署状态：PASS — MacBook 已通过局域网直接访问并完成应用重启验收。** 当前仍运行 Release `cb699741d5f66ad8077f8ec2d65437e7c158c0d2`，首选入口为 `http://192.168.112.37:8031/`，视频入口为 `/video-discovery`，无需 SSH 隧道。本轮只调整服务端私有运行配置；M5 的真实 MP4 下载验收仍为 PARTIAL。下面 M5/M4 状态段落保留交付时的历史快照，当前访问和恢复步骤见末尾 M6。
+
 当前最新阶段为 **M5：已部署 / REAL DOWNLOAD PARTIAL**。地区选择已通过真实 JP/MY 搜索验收；下载链路已实现且离线文件保存验证通过，但本次真实来源均返回不允许下载，尚未取得真实 TikTok MP4 下载成功证据。当前运行 Release 为 `cb699741d5f66ad8077f8ec2d65437e7c158c0d2`。下段及 M0～M4 节保留历史交付时的结论，当前进展以末尾 M5 记录为准。
 
 状态为 **M4 PASS / MAC MINI DEPLOYED / REAL BUSINESS LOOP VERIFIED**。M0～M3 已完成，M4 已于 2026-11-17 在 Mac mini 实际部署并完成一次真实搜索与收藏闭环。Ubuntu 保留为后续事项，本轮未连接或修改。M0 基线为 `4591ece713bf4e5085c98b7108dc740f47d03a92`；M0 文档提交 `4b6932d7cc5494f5feb6b0c36569e91efc0a3d23`；M1/M2 合并提交 `cab9b348f91d3b562a9d5cc2aabe13b278be60ac`；M3 提交 `7d8f25ae4019a49de95961b7ba62d0d3790e86f6`。实际运行 Release 为 `930e17acddea187a1eb26d3c0ba46e6fe63dd23e`。后续验收文档更新不改变该 Release 的源身份。
@@ -242,7 +244,7 @@ M0 的 2026-11-17 现场快照确认目标为 `xliadmin@192.168.112.161`，Ubunt
 
 ## 8. 开发进展记录
 
-M0～M4 以下记录保留各阶段交付时的事实与待办。M5 是地区和下载的独立增量范围；本轮最新结论在末尾 M5 记录中追加，不追改 M4 历史验收。
+M0～M5 以下记录保留各阶段交付时的事实与待办。M6 只调整 Video Pilot 的局域网运行配置；最新部署/访问结论见末尾 M6。M5 真实下载的 PARTIAL 不因网络部署而改变。
 
 ### M0
 
@@ -640,3 +642,100 @@ ssh -F /dev/null -N -o ExitOnForwardFailure=yes \
 **最终状态为 PARTIAL：工程与部署完成，地区真实验收通过，真实下载成功受样本许可限制尚未验证。** 没有指定允许下载的真实样本，不能以 Mock 成功替代 TikTok 下载验收。后续需在明确授权/预算下，对允许下载且媒体可用的视频完成 CDN 实际传输、文件内容/大小/ID 对照与播放验证；不通过修改权限解释或启用昂贵媒体持久化来补证据。
 
 分支仍为 `feat/video-discovery-v01`，无 upstream，origin 未变，未 Push。M5 功能和安全补丁分别已本地提交；最终验收文档另行归档，运行 Release 身份保持 `cb69974`。已跟踪工作区将以文档提交收口；原 `.obsidian/`、`1/`、`deploy/ubuntu/`、`logo.jpg` 全保留，15 个原无关未跟踪文件未删除；`.obsidian/workspace.json` 存在外部内容变化，没有暂存、回退或覆盖。
+
+
+### M6 — 2026-11-17：Mac mini Video Pilot 局域网直接访问
+
+**最终状态：PASS（局域网部署）。** MacBook `192.168.112.171` 的 en0 通过真实 TCP 和 Edge 浏览器直接访问 Mac mini `192.168.112.37:8031`，页面/资源/收藏只读 API 及应用重启验证通过。本轮没有付费供应商请求、业务数据写入或新业务代码。M5 的 MP4 真实下载限制保留，第二台运营电脑尚未验收。
+
+#### M6 现场基线与实际配置差异
+
+本地起点为 `feat/video-discovery-v01` / `fae67771ebd504b4001e0ebcd4ceee7fbe240222`，tracked worktree 干净，无 upstream，origin 不变。Mac mini 仍为 macOS 26.4.1 / arm64；en0 实际持有 `192.168.112.37/24`、状态 active；MacBook 持有 `192.168.112.171/24`，到服务器的路由为 en0。
+
+修改前 Video Pilot Label 为 `com.song36.aigc-workbench-video-pilot`，PID 41780，监听 127.0.0.1:8031。活动 Release 为 `cb69974`，70 个 manifest 文件哈希全匹配，私有 pilot.json 为 owner-only 0600。V16 数据库 integrity ok、外键错误 0，70 视频、0 收藏、43 媒体记录。MacBook 直接连接 LAN 8031 在变更前实际得到 ConnectionRefusedError。
+
+仅修改服务器 `/Users/andy_server/apps/aigc-workbench-video-pilot/shared/pilot.json` 以下三个字段。原 JSON 由实际文件读取、只更改这三个值后原子替换；不是套模板覆盖其他设置。
+
+| 配置 | 修改前 | 修改后 |
+|---|---|---|
+| bind_host | `127.0.0.1` | `192.168.112.37` |
+| port | `8031` | `8031`（未变） |
+| hosts | `127.0.0.1`, `localhost` | 保留原值，增加 `192.168.112.37` |
+| networks | `127.0.0.1/32`, `::1/128` | 保留原值，增加 `192.168.112.0/24` |
+
+配置语义已核对 `pilot_server.settings_from_file()`、`pilot_http.pilot_boundary()` 和 app 的 Host/Origin/TCP 对端中间件。没有使用 0.0.0.0，没有取消边界检查或启用转发头信任。图片真实 AI 仍 false，视频搜索仍 true，Key 路径/文件内容/0600 权限和所有数据目录设置未变。实际私有配置 SHA-256 由 `ee9159f24cd3b1fe7b5fcf0152d5c1cee42b7ba592e2ab41e6b8c3e9d1c2fac5` 变为 `216d7b3123707030185089b388edd25855e5a2d0dd7a917da6e8751ee396dc57`。
+
+本轮**没有修改应用源码、LaunchAgent plist、依赖、构建产物或 Release 指向，没有重新构建或产生新 Release**。仓库内仅新增本节验收记录；实际服务继续使用 `releases/cb699741d5f66ad8077f8ec2d65437e7c158c0d2`。
+
+应用防火墙现场读数为 disabled / State=0，block-all disabled、stealth off，均为本轮开始前状态，未作修改。PF 查询返回 `/dev/pf: Permission denied`，没有提权或调整规则。没有新增 Nginx、Cloudflare、全局代理、路由器映射或防火墙设置，也未进行公网开放操作或修改 Ubuntu。这里只确认指定内网地址和可信网段部署，不声称已审计路由器全部既有公网映射。
+
+#### M6 配置备份、数据库保护与服务控制
+
+1. 原配置逐字节备份为服务器 `shared/m6-evidence/pilot.before.json`（0600）；变更前完整快照为该目录的 `server-before.json`，不包含 Key 值。
+2. 核验 M5 的 `backups/m5-verified-v16-20261117` 成功，inventory 与本轮当前数据库一致。
+3. 只停止 Video Pilot Label，生成新备份 `backups/m6-before-lan-20261117-4ahkzf`；manifest SHA-256 为 `2a492a059d58eb4d0fb1d5911a68c6f1c0a985c61cb2da0fc48f2fbe19b34e17`。已 verify 并恢复到全新目录 `recovery-checks/m6-before-lan-20261117-4ahkzf`，恢复 inventory 与源逐表一致，保留原库和全部历史备份。
+4. 应用新配置前用现有解析器和边界构建检查配置，随后只启动本 Label。脚本配置或启动检查失败时会恢复原配置并重新启动原 loopback 服务；本次未触发失败回退，不把“预置回退”说成已实操回滚。
+5. LAN 首次启动成功后再次执行本 Label 的受控 restart。最终 PID **76615**、LaunchAgent running，实际监听仅 `192.168.112.37:8031`；服务器 health 200，MacBook 的直接 HTTP 与浏览器刷新也再次成功。
+6. 最终 Video Pilot 的全部业务表 inventory 和 SQLite 文件字节 SHA 均与本轮基线一致，仍为 V16 / 70 视频 / 0 收藏 / 43 媒体记录。逐条只读 Store.get() 可读取全部 70 个精确字符串 ID，收藏标记与空收藏关系一致，Service.list_favorites() 为 []。不初始化替代库、不写测试收藏或新搜索结果。
+
+旧服务保护证据：8030 Label running、PID 23597，仍监听 192.168.112.37:8030；其 release/current、配置、V14 数据库全部表/文件 SHA 与变更前一致。8444 legacy Label running、PID 4118/4119，原 LAN/loopback/IPv6 监听不变；该服务使用 JSON/图片文件目录而非检测到的 SQLite，`commerce-image-poc-pilot/data` 中 1,417 个持久业务文件（排除 1 个锁文件）逐文件哈希与基线一致，配置文件也一致。三个 Pilot plist 的哈希全未变。没有只凭端口存活就宣称旧数据完整。
+
+#### M6 MacBook 真实访问与边界验收
+
+| 验收项 | 本轮实际证据 |
+|---|---|
+| 首页 | MacBook en0 `192.168.112.171` → `http://192.168.112.37:8031/`，真实 HTTP 200，Edge 显示任务中心 |
+| 视频直达/刷新 | `/video-discovery` 与 `?view=favorites` 直接访问、整页刷新均 200；搜索控件/默认 US/空关键词和收藏库空态正常 |
+| JS/CSS | `index-CyvpYOy_.js`、`index-CMsS0Ewg.css` 从同一 LAN 地址返回 200，字节身份与该 Release 一致，没有资源 404 |
+| 同源 API | Edge `/api/tasks`、`/api/video-discovery/favorites` 返回 200；收藏实际为 []，没有伪造非空数据。Network 的 Remote Address 为 `192.168.112.37:8031` |
+| 浏览器 HAR | 14 次 GET 全部 200，origin 全为 `http://192.168.112.37:8031`，serverIPAddress 为 192.168.112.37；没有 127.0.0.1:18031/18032、search 或 refresh-media 请求 |
+| 非法 Host | MacBook 真实 TCP 请求 Host=untrusted.invalid，HTTP 403 / PILOT_NETWORK_DENIED |
+| 非法写 Origin | MacBook 对空关键词请求使用外部 Origin 或 Sec-Fetch-Site=cross-site，HTTP 403 / ORIGIN_DENIED；空关键词确保即使守卫失败也不会变成付费搜索 |
+| 正常写入边界 | 同源 Origin 加空关键词得到 422 / INVALID_REQUEST，证明未被错误地按外部 Origin 拒绝；未进入供应商调用 |
+| 转发头 | MacBook 携带 X-Forwarded-For 的请求返回 403 / PILOT_PROXY_DENIED，未接受伪造对端 |
+| 非允许源地址 | 从 MacBook/Mac mini 的现有 Tailscale 地址绑定源地址探测，真实 TCP 连接超时，未得到应用 HTTP 响应。另用**实际部署配置**执行无 lifespan、无数据库写入的 ASGI 对端探针，10.10.1.2、100.103.244.73、192.168.113.171 均明确 403；192.168.112.171、127.0.0.1 为 200。这是模拟源 IP 的中间件证据，不冒充另一台真实外网电脑 |
+| 重启恢复 | 再次重启 Video Pilot 后，MacBook 直接 health 200、收藏视图刷新 200，存储和配置不变 |
+| 敏感/未知路径 | MacBook 实测 `/unknown`、`/backend/.env.local`、`/.runtime/f01/workbench.sqlite3` 均 404 |
+
+浏览器 HAR SHA-256 为 `7879976f1d46c407eb6a3e351bfa9971c21ee5dcfe9d23f9b418a1f47459826e`。本轮 0 次供应商请求、0 credits；没有点击搜索或刷新媒体，也未查询供应商余额。
+
+为保持数据库完全不变，现场只读验证的是当前空收藏库；未在生产中制造非空收藏/已收藏标记或搜索结果。收藏标记、隐藏已收藏、跨视图同步和不补发搜索由同版本前端离线测试覆盖；这与真实 LAN 只读验收分别记录，不说成生产非空场景已重新实操。
+
+本轮前端首轮全量为 **146 passed / 1 failed**：`batchGeneration.test.tsx` 的版本冲突/未保存要求用例期望 MY_UNSAVED_REQUIREMENT，读到 SLOT_0。未修改任何代码，随后该文件定向 **11 passed**，全量复测 **18 文件 / 147 passed**。初次失败日志保留，根因未定，不声称修复了该既有问题。后端 Pilot/部署/视频 HTTP 专项 **66 passed in 3.46s**；均在隔离数据中执行。本轮没有重新构建或重跑全部 629 后端测试，M5 全量结果继续作为历史证据。
+
+#### M6 首选地址、SSH 备用与配置回退
+
+首选（同公司 192.168.112.0/24 客户端）：
+
+- 首页：`http://192.168.112.37:8031/`
+- 视频模块：`http://192.168.112.37:8031/video-discovery`
+
+旧 SSH 转发目标 127.0.0.1:8031 已不再监听，服务器 connect errno=61（拒绝连接），因此旧 18031 命令不再适用。没有停止原有 18031 SSH 进程。新备用目标必须指向 LAN 监听；为避免与旧本机 18031 端口冲突，推荐使用 18032：
+
+```bash
+ssh -F /dev/null -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:18032:192.168.112.37:8031 andy_server@192.168.112.37
+```
+
+本轮已用此命令实测 `http://127.0.0.1:18032/api/health` 为 200；验证后仅关闭本轮临时备用隧道，18032 当前可供重新启动。局域网直连不依赖它，服务由 Mac mini LaunchAgent 保持运行。需要保留 18031 作为备用本机端口时，应由操作者先结束旧转发，再将命令左端端口改成 18031；右端仍须是 192.168.112.37:8031。
+
+运行配置回退仅限本服务，不回滚或覆盖数据库。在 Mac mini 执行：
+
+```bash
+VIDEO_ROOT=/Users/andy_server/apps/aigc-workbench-video-pilot
+"$VIDEO_ROOT/current/backend/.venv/bin/python" "$VIDEO_ROOT/current/deploy/pilotctl.py" \
+  --root "$VIDEO_ROOT" --label com.song36.aigc-workbench-video-pilot stop
+cp -p "$VIDEO_ROOT/shared/m6-evidence/pilot.before.json" "$VIDEO_ROOT/shared/pilot.json"
+"$VIDEO_ROOT/current/backend/.venv/bin/python" "$VIDEO_ROOT/current/deploy/pilotctl.py" \
+  --root "$VIDEO_ROOT" --label com.song36.aigc-workbench-video-pilot start
+```
+
+回退后从服务器检查 `http://127.0.0.1:8031/api/health`，原转发到 loopback 的 SSH 访问方式可恢复。数据库恢复工具只写全新隔离目录，不把它用于覆盖当前 runtime。
+
+#### M6 证据、未完成事项与 Git
+
+本地持久证据目录为被 Git 忽略的 `.runtime/video-discovery-m6-20261117-cb69974/`，包含变更前后快照、MacBook HTTP、HAR、重启/备用隧道、源地址边界探针和真实测试日志。服务器 `shared/m6-evidence/` 保留原配置、配置变更、全量前后基线、fresh backup/恢复及 `acceptance-record.json`。原临时证据目录为 `/var/folders/_x/33vhm5cj6nd59yc4fd45qvbm0000gn/T/video-discovery-m6-4ahkzf_j`，不删历史失败或探测超时记录。
+
+M6 的 MacBook LAN 目标及核心只读/重启验收已完成。未验收第二台运营电脑、未取得非办公实际电脑的 HTTP 403、未读取 PF 规则、未重跑生产非空收藏标记/隐藏场景，也没有操作路由器或承诺已验证断电/退出登录后的无人值守启动。M5 的真实 TikTok MP4 下载仍为 PARTIAL；上述事项没有被 Mock 或服务器本机 curl 冒充为真实客户端证据。
+
+本轮仓库只修改本实施计划，业务/测试/部署源码均无改动。记录以独立 M6 文档提交收口，分支仍为 `feat/video-discovery-v01`，运行 Release 保持 cb69974，无 upstream、无 Push。原 `.obsidian/`、`1/`、`deploy/ubuntu/`、`logo.jpg` 保留；本轮起点的 15 个无关未跟踪文件均存在且哈希一致，真实本地开发数据库也未变。Ubuntu 服务器未连接或修改。
