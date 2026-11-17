@@ -1,5 +1,7 @@
 # TikTok 视频素材模块 V0.1 实施计划
 
+当前最新阶段为 **M5：已部署 / REAL DOWNLOAD PARTIAL**。地区选择已通过真实 JP/MY 搜索验收；下载链路已实现且离线文件保存验证通过，但本次真实来源均返回不允许下载，尚未取得真实 TikTok MP4 下载成功证据。当前运行 Release 为 `cb699741d5f66ad8077f8ec2d65437e7c158c0d2`。下段及 M0～M4 节保留历史交付时的结论，当前进展以末尾 M5 记录为准。
+
 状态为 **M4 PASS / MAC MINI DEPLOYED / REAL BUSINESS LOOP VERIFIED**。M0～M3 已完成，M4 已于 2026-11-17 在 Mac mini 实际部署并完成一次真实搜索与收藏闭环。Ubuntu 保留为后续事项，本轮未连接或修改。M0 基线为 `4591ece713bf4e5085c98b7108dc740f47d03a92`；M0 文档提交 `4b6932d7cc5494f5feb6b0c36569e91efc0a3d23`；M1/M2 合并提交 `cab9b348f91d3b562a9d5cc2aabe13b278be60ac`；M3 提交 `7d8f25ae4019a49de95961b7ba62d0d3790e86f6`。实际运行 Release 为 `930e17acddea187a1eb26d3c0ba46e6fe63dd23e`。后续验收文档更新不改变该 Release 的源身份。
 
 ## 1. 计划来源与当前能力
@@ -536,7 +538,7 @@ M4 要求的 Mac mini 实际部署与真实业务闭环已完成。Ubuntu Docker
 分支仍为 `feat/video-discovery-v01`、无 upstream，origin 不变，未 Push。M3 与 M4 源码已经分别本地提交；本验收文档作为后续独立文档提交记录，运行 Release 保持 `930e17a`。原有 `.obsidian/`、`1/`、`deploy/ubuntu/`、`logo.jpg` 均保留，基线 15 个无关未跟踪文件无删除；其中 `.obsidian/workspace.json` 内容哈希在执行期间被外部更改，该文件不在工具写入或暂存范围，没有回退覆盖。
 
 
-### M5 — 2026-11-17：地区选择与受控 MP4 下载（工程完成，现场验收进行中）
+### M5 — 2026-11-17：地区选择与受控 MP4 下载（已部署，真实下载验收 PARTIAL）
 
 本轮从 `42a70c5` 开始，分支 `feat/video-discovery-v01`；生产初始 Release `930e17a`，实际 V15 库已有 39 条视频、0 收藏，不能按 M4 收尾的 30 条推断当前数据。
 
@@ -549,6 +551,92 @@ M4 要求的 Mac mini 实际部署与真实业务闭环已完成。Ubuntu Docker
 - 刷新：独立 POST `/api/video-discovery/videos/{video_id}/refresh-media`，仅用户点击调用 TT-06；URL 来自已知 ID 的服务器原链接，固定 get_transcript=false、trim=false、download_media=false，校验 aweme_id 后仅更新下载信息，不重写搜索元数据和收藏。[TT-06 文档](https://docs.scrapecreators.com/v2/tiktok/video/)说明 download_media=true 会产生媒体持久化费用，本轮不启用。
 - 预算：现场最多 2 次 TT-17（JP/MY）与 1 次明确点击的 TT-06；零重试、零自动翻页，按实际返回 credits 记录。用户没有指定允许下载的真实视频；若来源限制下载，按实际权限记录未完成真实下载，不放宽规则。
 
-当前工程验证：后端全量 626 passed / 1 既有 strict xfail，前端 18 文件 / 147 passed，TypeScript 和生产构建通过。新增 59 个后端 M5 用例、21 个前端用例；V15→V16 失败回滚、跨地区收藏、媒体权限、DNS 固定/私网拒绝、跳转、大小/完整性/格式/中断及临时文件释放均通过。图片业务代码未改，仅相关测试 schema 期望升级。
+最终工程验证：后端全量 629 passed / 1 既有 strict xfail，前端 18 文件 / 147 passed，TypeScript 和生产构建通过。新增 62 个后端 M5 用例、21 个前端用例；V15→V16 失败回滚、跨地区收藏、媒体权限、DNS 固定/私网拒绝、跳转、大小/完整性/格式/中断及临时文件释放均通过。图片业务代码未改，仅相关测试 schema 期望升级。
 
-本地离线真实浏览器已在 TEST_ONLY 8059 页面从注入 Transport 下载 CC0 花朵 MP4，文件在 MacBook Downloads，18729 bytes，SHA-256 `9b693235ef7f299b9c68d93fd0e3aa16d4a206bc333cbe004fc841137fcd0e3c`。该证据只证明浏览器保存链路，不是 TikTok 实际下载成功。后续追加服务器备份、Release、真实地区/权限/credits 和最终结论。
+本地离线真实浏览器已在 TEST_ONLY 8059 页面从注入 Transport 下载 CC0 花朵 MP4，文件在 MacBook Downloads，18729 bytes，SHA-256 `9b693235ef7f299b9c68d93fd0e3aa16d4a206bc333cbe004fc841137fcd0e3c`。该证据只证明浏览器保存链路，不是 TikTok 实际下载成功。以下为服务器备份、Release、真实地区/权限/credits 和最终结论。
+
+
+#### M5 最终能力与调用链
+
+| 能力 | 实际交付 |
+|---|---|
+| 地区选择 | 默认 US；US/JP/MY/GB 及其他两位代码，前后端校验字母格式并统一大写，不保证供应商支持每一个代码。变更控件不会发请求，点击搜索后携带新 region；实际结果地区保持本次响应值，不随控件后改而误标 |
+| 收藏身份 | 仍是全局 video_id，地区/关键词不加入唯一键；跨地区搜索不重复收藏、不改首次 saved_at |
+| 下载 | 搜索和收藏卡片均提供下载 MP4；同源 POST → 已知 ID / Store 私有来源 → 权限/有效期 → 公网固定 IP/TLS/CDN/跳转校验 → 临时完整读取与 MP4 校验 → attachment → 浏览器 Blob 保存。下载不写收藏、不创建永久素材，不向浏览器给出 MP4 签名 URL |
+| 主动刷新 | 单独点击 → POST refresh-media → 已知原链接/最近搜索 region → TT-06 固定 download_media=false → 身份/权限校验 → 更新私有下载来源。不会自动下载、自动再搜索或批量刷新 |
+| 错误表现 | 不允许 403、缺失/不可确认 409、过期/来源拒绝 410、繁忙 429、网络中断 504、错误格式/体积/不完整响应 502；保留打开原视频入口，不将 JSON/HTML/空体保存为 MP4 |
+| 封面签名边界 | 最后安全补丁过滤带签名/token/auth 参数或 fragment 的封面，显示原有占位图；无签名封面照常显示。未扩展新封面代理服务。首次 M5 地区请求取得的私有 HAR 仍含旧封面响应，仅私有保留，不纳入 Git；最终 Release 的该响应边界由新增用例验证 |
+
+主要代码为以下最小增量；Quick-A、Quick-B、Listing 业务逻辑没有修改。
+
+| 文件 | M5 职责 |
+|---|---|
+| `backend/src/aigc_workbench/video_discovery.py` | 地区归一化、私有 VideoMedia、搜索/下载/主动刷新协调 |
+| `backend/src/aigc_workbench/video_discovery_provider.py` | region 传递、历史字段提取、TT-06 固定参数与身份校验、签名封面过滤 |
+| `backend/src/aigc_workbench/video_discovery_download.py` | 许可、来源/DNS/TLS/跳转、限时/限量、临时文件、内容校验和清理 |
+| `backend/src/aigc_workbench/video_discovery_store.py` | 全局身份、私有媒体来源存取、过期状态；不输出来源 URL |
+| `backend/src/aigc_workbench/video_discovery_api.py` | region 输入、下载状态输出、两个新增 POST 接口及附件响应 |
+| `backend/src/aigc_workbench/persistence.py`、`app.py` | 仅视频 V16 迁移与可注入媒体 Transport 组合 |
+| `frontend/src/api/videoDiscovery.ts`、`pages/VideoDiscovery.tsx`、`styles/video-discovery.css` | 地区控件、实际地区标记、两个视图下载、显式刷新、错误/重复点击/取消与 Blob 文件保存 |
+| `backend/tests/test_video_discovery_m5.py`、`frontend/src/test/videoDiscoveryM5.test.tsx` | 62 个后端 / 21 个前端新增测试 |
+| `backend/tests/fixtures/`、`run_video_discovery_test_server.py` | 历史权限白名单与明确 TEST_ONLY 的 CC0 MP4 / 离线浏览器 Transport，绝不进入生产发布包 |
+| 既有后端测试与 `test_video_discovery*.py` | schema 上限断言 15→16、旧迁移模拟与新增响应参数适配；原图片业务行为断言仍执行 |
+
+#### M5 真实请求与下载证据
+
+以下请求均由 MacBook Edge 明确点击发起，经现有 SSH 转发进入 Mac mini；无自动重试/翻页。计时为浏览器 HTTP 耗时，时间为北京时间。
+
+| 请求 | 实际输入 | 结果 | credits |
+|---|---|---|---|
+| TT-17，16:29:32 | foam cannon / JP / this-week / 单页 | HTTP 200，30 条，约 6.278 秒，跳过/重复均 0；30 条 download_status=restricted | charged=1，remaining=23601 |
+| TT-17，16:30:58 | foam cannon / MY / this-week / 单页 | HTTP 200，28 条，约 5.550 秒，跳过/重复均 0；28 条 restricted | charged=1，remaining=23600 |
+| TT-06，16:31:50 | video_id 7707214312070204692，服务器已知 MY 原链接；get_transcript=false / trim=false / download_media=false | HTTP 200，约 5.345 秒；刷新后仍 restricted，没有自动下载 | charged=1，remaining=23599 |
+
+**本轮供应商调用共 3 次、消耗合计 3 credits。** 未用余额差额推算其他用户调用；没有 download_media=true，没有 10 credits 媒体持久化请求。实际地区请求在 M5 功能 Release `4813f68` 完成；最终 `cb69974` 只进一步收紧封面签名边界，没有再次付费搜索。
+
+- US/JP/MY/GB/自定义 SG、大小写、空值和非法格式在离线 HTTP/前端测试中验证；生产实际请求为 JP/MY，没有把离线结果当作 US/SG 新付费证据。
+- JP 与 MY 共返回 58 个结果位置，按全局 ID 合并为 43 个本轮观察身份，全部被供应商标为不允许下载。下载尝试没有请求这些视频的 CDN 媒体。
+- 搜索卡片 `7706854258682940703` 下载返回 HTTP 403 / VIDEO_DOWNLOAD_DENIED；收藏库 `7707214312070204692` 下载也返回 403。两处均显示“此视频未允许下载；仍可打开原视频。”，无 attachment、无 MP4 文件、无下载引起的收藏写入。为检验收藏库入口曾显式收藏 1 条，下载后仍是 1 条，再显式取消恢复原有 0 条；不是自动收藏。
+- 本地 TEST_ONLY 页面以注入 Transport 将 CC0 花朵测试文件真正保存为 `/Users/andy/Downloads/tiktok_7708541981353348383.mp4`，18729 bytes，SHA-256 `9b693235ef7f299b9c68d93fd0e3aa16d4a206bc333cbe004fc841137fcd0e3c`。与测试源逐字节一致，下载后经系统 avconvert 解码/转换成功。其 video_id 是测试映射，**文件不是 TikTok 视频**，只证明浏览器保存/文件完整性链路。真实 TikTok 内容、体积及 video_id 对应的成功 MP4 仍未验收。
+- 过期、未知许可、下载拒绝、超时、中断、HTML/空体/截断、MD5 不符、过大、DRM、私网 DNS、重绑定防护及跳转边界为离线 Mock/单元证据。真实媒体 CDN 连接与可播放 TikTok MP4 成功下载未验证；没有绕过限制继续尝试。
+
+私有 HAR 的 SHA-256 为 `25d21b2f4d503fbe03f6d286dd9470c11d4baada31cb38c88905b484c3dec3f8`。数值白名单摘要为本地 `real-evidence.json` / 服务器 `shared/m5-real-request-evidence.json`，不含 Key 或 MP4 签名 URL。
+
+#### M5 Mac mini 实际升级、备份与恢复
+
+- 最终 Release：`cb699741d5f66ad8077f8ec2d65437e7c158c0d2`，包 SHA-256 `f0ccc98dffcc81bad5155e870497a2bf81e0d94e4966b38b743ce2de183d1f82`，332843 bytes，70 个 manifest 文件逐文件核验一致。功能提交为 `4813f6838767a7ed56caaec5420c9633a69da2c7`；安全补丁提交为 `cb69974`。均从提交时干净 tracked HEAD 导出构建，未复制开发工作区或测试服务。
+- 安装根、私有配置、Key、数据路径、Label、监听及访问不变：`/Users/andy_server/apps/aigc-workbench-video-pilot`；`shared/runtime/f01`；`com.song36.aigc-workbench-video-pilot`；127.0.0.1:8031 / MacBook 127.0.0.1:18031。沿用锁定 arm64/Python 3.12 venv/wheels，pip check 通过，图片真实 AI=false，视频=true，Key 仍为服务端私有 0600。
+- V15 备份：`backups/m5-before-4813f68-v15` → `recovery-checks/m5-before-4813f68-v15`；manifest SHA-256 `384ee89e5efa8a23572923df5fcd4d16ddd2daf0f47098a2337e8962134a2514`。停止本实例后 create/verify/restore，原 Release 的 Store 读取恢复副本通过。该快照为 39 视频/0 收藏；原图片实例数据未复制进来。
+- V16 增量迁移：首次启动迁移后 39 视频/0 收藏与 V15 所有旧表 rows/hash 完全一致；只新增空媒体表、放宽视频地区 CHECK，没有重置已有库。之后真实搜索更新/增加数据，最终为 70 视频/0 收藏、43 个 restricted 媒体记录，原有 39 个 ID 全保留；27 条旧记录未观察新下载许可，不能据此宣称可下载。
+- V16 备份：`backups/m5-verified-v16-20261117` → `recovery-checks/m5-verified-v16-20261117`；manifest SHA-256 `24a40b266a54c95e8448593fd14443063a9d58f7cf212c5e4001f709d2df4e11`。create/verify/restore inventory 全等，最终安全补丁启动后实际 inventory 仍与此备份全等。
+- 当前 LaunchAgent running，最终核验 PID 41780，health 200；生产 `/video-discovery` 与收藏视图整页刷新 200，默认 US/空输入、不自动搜索。首页和 Quick-A/Quick-B/Listing 生产页面路由 200，未知/凭证路径 404。
+- 原 8030 的 release/current、配置与 LaunchAgent 哈希未变，原 PID 23597；8444 PID 4118/4119 不变。未操作 Ubuntu、系统代理、网络或防火墙。未删除任何既有 releases/backups/业务记录。生产永久 runtime 中没有 MP4，最终私有媒体来源 URL 记录数为 0（本次样本均拒绝下载）。发布包与 stdout/stderr 经真实 Key 比对无命中。
+
+V16 数据不能直接交给只支持 V15 的 `930e17a` 启动。可操作的旧版恢复路径为：停止此 Label，保留当前 V16 runtime；用 `pilot_backup restore` 将 V15 archive 恢复到另一个**全新、不存在**的目录，校验 schema/inventory，按返回的 runtime_root/data_dir/archived_runtime_root 更新私有 pilot.json，再切回保留的 `930e17a` 并启动。已存在的验证副本可只读检查，不覆盖写入。该回滚回到升级前 39 条时间点，M5 新产生的数据仍保存在当前 V16 runtime/backup，不能直接覆盖或静默合并；原 8030/8444 不参与。V16→V16 的代码切换也只控制本 Label，保留数据。
+
+```bash
+VIDEO_ROOT=/Users/andy_server/apps/aigc-workbench-video-pilot
+"$VIDEO_ROOT/current/backend/.venv/bin/python" -m aigc_workbench.pilot_backup verify \
+  --archive "$VIDEO_ROOT/backups/m5-verified-v16-20261117"
+# 需要恢复时，使用不存在的 NEW_UNIQUE_NAME；不覆盖 shared/runtime。
+"$VIDEO_ROOT/current/backend/.venv/bin/python" -m aigc_workbench.pilot_backup restore \
+  --archive "$VIDEO_ROOT/backups/m5-verified-v16-20261117" \
+  --destination "$VIDEO_ROOT/recovery-checks/NEW_UNIQUE_NAME"
+```
+
+访问方式沿用 M4；当前隧道已可用，重建命令：
+
+```bash
+ssh -F /dev/null -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:18031:127.0.0.1:8031 andy_server@192.168.112.37
+```
+
+#### M5 回归、证据与 Git 收尾
+
+最终后端全量 `629 passed, 1 xfailed in 45.77s`；前端 18 文件 / 147 passed；TypeScript 和生产构建 exit 0，产物 CSS `index-CMsS0Ewg.css`、JS `index-CyvpYOy_.js`。原 strict xfail 仍为 `test_quick_a_context_isolation.py::test_02_strict_no_sibling_requirement_metadata_read`，不是 M5 新失败。没有新增 Quick-A、Quick-B、Listing 回归或真实图片调用。本地真实开发库内容哈希与本轮开始一致，未做破坏性迁移。
+
+本地持久证据为被 Git 忽略的 `.runtime/video-discovery-m5-20261117-cb69974/`（目录 0700，验收日志/HAR 0600）：全量日志、构建/运行摘要、备份/恢复证据、浏览器 HAR、Mock 下载 hash/解码记录及 SHA 清单；含 `isolated-mixed-v16-backup/` 隔离测试归档。服务器 `shared/m5-acceptance-record.json`、`m5-migration-evidence.json`、`m5-v15-backup-evidence.json`、`m5-v16-backup-evidence.json` 和 `m5-real-request-evidence.json` 保留现场证据。原临时目录 `/var/folders/_x/33vhm5cj6nd59yc4fd45qvbm0000gn/T/video-discovery-m5-yk3vjbgv` 保留，本轮 TEST_ONLY 8059 服务已停止，未停止其他本地实例。
+
+**最终状态为 PARTIAL：工程与部署完成，地区真实验收通过，真实下载成功受样本许可限制尚未验证。** 没有指定允许下载的真实样本，不能以 Mock 成功替代 TikTok 下载验收。后续需在明确授权/预算下，对允许下载且媒体可用的视频完成 CDN 实际传输、文件内容/大小/ID 对照与播放验证；不通过修改权限解释或启用昂贵媒体持久化来补证据。
+
+分支仍为 `feat/video-discovery-v01`，无 upstream，origin 未变，未 Push。M5 功能和安全补丁分别已本地提交；最终验收文档另行归档，运行 Release 身份保持 `cb69974`。已跟踪工作区将以文档提交收口；原 `.obsidian/`、`1/`、`deploy/ubuntu/`、`logo.jpg` 全保留，15 个原无关未跟踪文件未删除；`.obsidian/workspace.json` 存在外部内容变化，没有暂存、回退或覆盖。
