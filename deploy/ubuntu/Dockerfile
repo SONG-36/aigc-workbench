@@ -12,5 +12,8 @@ COPY docs docs
 COPY frontend/dist frontend/dist
 COPY release.json release.json
 COPY deploy/ubuntu/init_runtime.py deploy/ubuntu/init_runtime.py
+# Verified bundles may be extracted with a private umask on the host. These
+# allowlisted image files contain no credentials and must be readable by UID 1000.
+RUN chmod -R a+rX backend/src docs frontend/dist release.json deploy/ubuntu
 USER 1000:1000
 CMD ["python", "-m", "aigc_workbench.pilot_server", "--config", "/srv/aigc/pilot.json"]
