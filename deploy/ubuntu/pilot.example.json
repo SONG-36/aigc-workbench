@@ -1,0 +1,14 @@
+{
+  "bind_host": "192.168.112.161",
+  "port": 8030,
+  "hosts": ["192.168.112.161"],
+  "networks": ["192.168.112.0/24", "127.0.0.1/32", "::1/128"],
+  "enable_real_ai": true,
+  "enable_video_search": true,
+  "runtime_root": "/srv/aigc/runtime",
+  "data_dir": "/srv/aigc/runtime/f01",
+  "archived_runtime_root": null,
+  "frontend_dist": "/app/frontend/dist",
+  "key_file": "/srv/aigc/provider.env",
+  "video_discovery_key_file": "/srv/aigc/video-provider.env"
+}

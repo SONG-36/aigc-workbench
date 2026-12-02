@@ -1,0 +1,64 @@
+name: aigc-workbench
+services:
+  app:
+    image: aigc-workbench:${AIGC_RELEASE:?Set the installed release commit}
+    platform: linux/amd64
+    build:
+      context: ./releases/${AIGC_RELEASE:?Set the installed release commit}
+      dockerfile: deploy/ubuntu/Dockerfile
+      network: host
+      args:
+        HTTP_PROXY: ${HTTP_PROXY:-http://127.0.0.1:7890}
+        HTTPS_PROXY: ${HTTPS_PROXY:-http://127.0.0.1:7890}
+        NO_PROXY: ${NO_PROXY:-127.0.0.1,localhost,::1,192.168.112.161,192.168.112.0/24,.local,.lan}
+    user: "1000:1000"
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+    environment:
+      AIGC_DEBUG_C01: "0"
+      AIGC_DEBUG_QUICK_A: "0"
+      AIGC_MODEL_PROVIDER: openai
+      AIGC_GENERATION_MAX_WORKERS: "3"
+      HTTP_PROXY: ${HTTP_PROXY:-http://127.0.0.1:7890}
+      HTTPS_PROXY: ${HTTPS_PROXY:-http://127.0.0.1:7890}
+      NO_PROXY: ${NO_PROXY:-127.0.0.1,localhost,::1,192.168.112.161,192.168.112.0/24,.local,.lan}
+    volumes:
+      - type: bind
+        source: ${AIGC_RUNTIME_PATH:-./shared/runtime}
+        target: /srv/aigc/runtime
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./shared/pilot.json
+        target: /srv/aigc/pilot.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./shared/provider.env
+        target: /srv/aigc/provider.env
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./shared/video-provider.env
+        target: /srv/aigc/video-provider.env
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; o=urllib.request.build_opener(urllib.request.ProxyHandler({})); r=o.open('http://192.168.112.161:8030/api/health', timeout=5); assert r.status==200"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    stop_grace_period: 330s
